@@ -22,7 +22,7 @@ function Report-Progress([string]$Stage,[string]$Component='') {
 function Write-ComponentReport([string]$Result,[int]$Available,[int]$Updated,[int]$Skipped) {
     if(!$ReportPath) { return }
     $rows=@($reports | ForEach-Object { @{name=$_.Компонент;status=$_.Состояние;detail=$_.Причина} })
-    Write-Utf8 $ReportPath (@{components=$rows;available=$Available;updated=$Updated;skipped=$Skipped;result=$Result;failed=($checkErrors -gt 0)}|ConvertTo-Json -Depth 5)
+    Write-Utf8 $ReportPath (@{components=$rows;available=$Available;updated=$Updated;skipped=$Skipped;result=$Result;failed=($checkErrors -gt 0);all_failed=($checkErrors -gt 0 -and $checkErrors -eq $rows.Count)}|ConvertTo-Json -Depth 5)
 }
 function Set-ComponentOutcome([string]$Name,[string]$Status,[string]$Detail='') {
     foreach($row in $reports) {
@@ -44,8 +44,64 @@ function Apply-Patches([string]$Text,$Patches) {
     }
     return $Text
 }
-function Get-Api([string]$Url) {
-    return Invoke-RestMethod -Uri $Url -Headers @{Accept='application/vnd.github+json'} -UserAgent 'mpv-personal-build-updater' -TimeoutSec 30
+function Get-PublicBytes([string]$Url,[int]$Limit) {
+    $request=[Net.HttpWebRequest]::Create($Url)
+    $request.UserAgent='mpv-personal-build-updater'
+    $request.AllowAutoRedirect=$false
+    $request.Timeout=15000
+    $request.ReadWriteTimeout=15000
+    try { $response=$request.GetResponse() } catch [Net.WebException] {
+        $blocked=$_.Exception.Response
+        if(!$blocked) { throw }
+        try {
+            $code=[int]$blocked.StatusCode
+            $retry=$blocked.Headers['Retry-After']
+            if($retry -match '^\d{1,8}$' -and $code -in @(403,429,503)) {
+                throw ('HTTP '+$code+'. Повторите проверку через '+$retry+' с.')
+            }
+            throw ('HTTP '+$code+'. Удалённая проверка не удалась.')
+        } finally { $blocked.Dispose() }
+    }
+    try {
+        if([int]$response.StatusCode -ne 200 -or $response.ContentLength -gt $Limit) { throw 'Неожиданный ответ GitHub.' }
+        $stream=$response.GetResponseStream()
+        $body=New-Object IO.MemoryStream
+        try {
+            $chunk=New-Object byte[] 16384
+            while(($length=$stream.Read($chunk,0,$chunk.Length)) -gt 0) {
+                if($body.Length+$length -gt $Limit) { throw 'Ответ GitHub слишком велик.' }
+                $body.Write($chunk,0,$length)
+            }
+            return ,($body.ToArray())
+        } finally { $stream.Dispose(); $body.Dispose() }
+    } finally { $response.Dispose() }
+}
+function Get-GitBlobHash([byte[]]$Bytes) {
+    $header=[Text.Encoding]::ASCII.GetBytes(('blob '+$Bytes.Length)+[char]0)
+    $sha=[Security.Cryptography.SHA1]::Create()
+    try {
+        [void]$sha.TransformBlock($header,0,$header.Length,$header,0)
+        [void]$sha.TransformFinalBlock($Bytes,0,$Bytes.Length)
+        return ([BitConverter]::ToString($sha.Hash)).Replace('-','').ToLowerInvariant()
+    } finally { $sha.Dispose() }
+}
+function Read-ComponentCatalog([string]$Json,[DateTimeOffset]$Now=[DateTimeOffset]::UtcNow) {
+    $catalog=ConvertFrom-Json -InputObject $Json
+    if($catalog.format -ne 1 -or !$catalog.releases -or !$catalog.generated) { throw 'Неизвестный формат каталога компонентов.' }
+    $generated=[DateTimeOffset]::Parse([string]$catalog.generated,[Globalization.CultureInfo]::InvariantCulture)
+    if($generated -lt $Now.AddDays(-2) -or $generated -gt $Now.AddMinutes(10)) { throw 'Каталог компонентов устарел или имеет неверную дату.' }
+    return $catalog.releases
+}
+function Select-ComponentAsset($Releases,$Entry) {
+    $release=$Releases.PSObject.Properties[$Entry.repo].Value
+    if(!$release -or $release.tag_name -notmatch '^[A-Za-z0-9._-]{1,100}$') { throw 'В каталоге нет проверенного выпуска этого компонента.' }
+    $matches=@($release.assets | Where-Object {$_.name -match $Entry.assetPattern})
+    if($matches.Count -ne 1) { throw 'Не удалось однозначно выбрать файл релиза.' }
+    $asset=$matches[0]
+    if($asset.name -notmatch '^[A-Za-z0-9._-]{1,160}$' -or $asset.digest -cnotmatch '^sha256:[a-f0-9]{64}$') { throw 'В каталоге нет проверенной контрольной суммы SHA-256.' }
+    $expected='https://github.com/'+$Entry.repo+'/releases/download/'+$release.tag_name+'/'+$asset.name
+    if($asset.browser_download_url -cne $expected) { throw 'Недопустимый адрес загрузки компонента.' }
+    return @{releaseTag=[string]$release.tag_name;asset=$asset}
 }
 function Download-Asset($Asset,[string]$Path) {
     if(!$Asset.digest -or $Asset.digest -notmatch '^sha256:([a-f0-9]{64})$') { throw 'В релизе нет контрольной суммы SHA-256.' }
@@ -85,7 +141,8 @@ if(!(Test-Path -LiteralPath $exe)) {
     if(Test-Path -LiteralPath (Join-Path $portableRoot 'mpv.exe')) {$PlayerRoot=$portableRoot;$exe=Join-Path $PlayerRoot 'mpv.exe'}
     else {throw 'Не найден плеер. Переносите всю папку сборки.'}
 }
-$cache=@{}
+$catalog=$null
+$catalogFailure=$null
 $available=New-Object Collections.ArrayList
 $reports=New-Object Collections.ArrayList
 $checkErrors=0
@@ -93,20 +150,25 @@ $locallyModified=0
 foreach($entry in $manifest.entries) {
     Report-Progress 'checking' $entry.name
     try {
-        $meta=$null; $asset=$null; $releaseTag=$null
+        $sourceBytes=$null; $asset=$null; $releaseTag=$null
         $scope=if($entry.scope -eq 'player') {$PlayerRoot} else {$ConfigRoot}
         $target=Join-Path $scope $entry.path
         if($entry.kind -eq 'source') {
-            $meta=Get-Api ('https://api.github.com/repos/'+$entry.repo+'/contents/'+$entry.remotePath)
-            $remoteVersion=[string]$meta.sha
+            if($entry.repo -notmatch '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' -or $entry.remotePath -notmatch '^[A-Za-z0-9_./-]+$' -or $entry.remotePath -match '(^|/)\.\.?(/|$)') { throw 'Некорректный адрес исходного компонента.' }
+            $sourceBytes=Get-PublicBytes ('https://raw.githubusercontent.com/'+$entry.repo+'/HEAD/'+$entry.remotePath) 1048576
+            $remoteVersion=Get-GitBlobHash $sourceBytes
         } else {
-            if(!$cache.ContainsKey($entry.repo)) { $cache[$entry.repo]=Get-Api ('https://api.github.com/repos/'+$entry.repo+'/releases/latest') }
-            $release=$cache[$entry.repo]
-            $releaseTag=[string]$release.tag_name
-            $asset=@($release.assets | Where-Object {$_.name -match $entry.assetPattern})
-            if($asset.Count -ne 1) { throw 'Не удалось однозначно выбрать файл релиза.' }
-            $asset=$asset[0]
-            $remoteVersion=if($entry.kind -eq 'ffmpeg') {[string]$asset.name} else {[string]$release.tag_name}
+            if(!$catalog -and !$catalogFailure) {
+                try {
+                    $bytes=Get-PublicBytes 'https://raw.githubusercontent.com/Notme-SI/mpv-plus/main/updates/components.json' 65536
+                    $catalog=Read-ComponentCatalog ($Utf8.GetString($bytes))
+                } catch { $catalogFailure=$_.Exception.Message }
+            }
+            if($catalogFailure) { throw $catalogFailure }
+            $verified=Select-ComponentAsset $catalog $entry
+            $releaseTag=$verified.releaseTag
+            $asset=$verified.asset
+            $remoteVersion=if($entry.kind -eq 'ffmpeg') {[string]$asset.name} else {$releaseTag}
         }
         $modified=(!(Test-Path -LiteralPath $target)) -or ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $entry.installedHash)
         if($entry.kind -eq 'uosc' -and $entry.installedFiles) {
@@ -121,7 +183,7 @@ foreach($entry in $manifest.entries) {
         if($modified) { $locallyModified++; continue }
         $eligible=if($Mode -eq 'Verify') {$entry.kind -in @('source','uosc')} else {$changed}
         if($eligible) {
-            [void]$available.Add([pscustomobject]@{entry=$entry; version=$remoteVersion; meta=$meta; asset=$asset; releaseTag=$releaseTag})
+            [void]$available.Add([pscustomobject]@{entry=$entry; version=$remoteVersion; sourceBytes=$sourceBytes; asset=$asset; releaseTag=$releaseTag})
         }
     } catch {
         $checkErrors++
@@ -171,7 +233,7 @@ Copy-Folder $ConfigRoot $preparedConfig
 $candidates=New-Object Collections.ArrayList
 $prepareErrors=0
 foreach($update in $available) {
-    $entry=$update.entry; $remoteVersion=$update.version; $meta=$update.meta; $asset=$update.asset
+    $entry=$update.entry; $remoteVersion=$update.version; $asset=$update.asset
     Report-Progress 'preparing' $entry.name
     try {
         # Stage each component in isolation; a rejected download must never leak
@@ -180,7 +242,7 @@ foreach($update in $available) {
         [IO.Directory]::CreateDirectory($destinationRoot)|Out-Null
         $files=New-Object Collections.ArrayList
         if($entry.kind -eq 'source') {
-            $raw=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($meta.content -replace '\s','')))
+            $raw=$Utf8.GetString($update.sourceBytes)
             $patched=$raw
             if($entry.patchFile) {
                 $patches=Get-Content -LiteralPath (Join-Path $PSScriptRoot $entry.patchFile) -Raw -Encoding UTF8 | ConvertFrom-Json

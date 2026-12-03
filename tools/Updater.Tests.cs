@@ -17,12 +17,18 @@ internal static class UpdaterTests {
             int count; IntPtr parsed=CommandLineToArgvW("updater.exe "+UpdateData.Quote(value),out count);
             try { Assert(count==2 && Marshal.PtrToStringUni(Marshal.ReadIntPtr(parsed,IntPtr.Size))==value,"Arguments survive Windows command-line parsing"); } finally { LocalFree(parsed); }
         }
-        string metadata="{\"tag_name\":\"v1.2.0\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"mpv+-1.2.0-Setup.exe\",\"browser_download_url\":\"https://github.com/Notme-SI/mpv-plus/releases/download/v1.2.0/mpv%2B-1.2.0-Setup.exe\",\"digest\":\"sha256:"+new string('a',64)+"\"}]}";
-        Assert(UpdateData.Text(UpdateData.SetupAsset(UpdateData.Parse(metadata)),"name")=="mpv+-1.2.0-Setup.exe","Select the exact release installer");
-        Reject(delegate { UpdateData.SetupAsset(UpdateData.Parse(metadata.Replace("github.com/Notme-SI","example.com/Notme-SI"))); });
-        Reject(delegate { UpdateData.SetupAsset(UpdateData.Parse(metadata.Replace("sha256:","sha1:"))); });
-        Reject(delegate { UpdateData.SetupAsset(UpdateData.Parse(metadata.Replace("\"draft\":false","\"draft\":true"))); });
-        Reject(delegate { UpdateData.SetupAsset(UpdateData.Parse(metadata.Replace("-Setup.exe\",","-Other.exe\","))); });
+        const string latest="https://github.com/Notme-SI/mpv-plus/releases/tag/v1.2.0";
+        const string setupName="mpv+-1.2.0-Setup.exe";
+        string checksums=new string('A',64)+"  "+setupName+"\r\n"+new string('b',64)+"  mpv+-1.2.0.zip\r\n";
+        var installer=UpdateData.PublishedInstaller(UpdateData.PublishedTag(new Uri(latest)),checksums);
+        Assert(UpdateData.Text(installer,"name")==setupName,"Select the exact release installer");
+        Assert(UpdateData.Text(installer,"digest")=="sha256:"+new string('a',64),"Use the published SHA-256");
+        Assert(UpdateData.Text(installer,"browser_download_url")=="https://github.com/Notme-SI/mpv-plus/releases/download/v1.2.0/mpv%2B-1.2.0-Setup.exe","Keep the official versioned download");
+        Reject(delegate { UpdateData.PublishedTag(new Uri(latest.Replace("github.com","example.com"))); });
+        Reject(delegate { UpdateData.PublishedTag(new Uri(latest+"-preview")); });
+        Reject(delegate { UpdateData.PublishedTag(new Uri(latest+"?redirect=1")); });
+        Reject(delegate { UpdateData.PublishedInstaller("v1.2.0",checksums.Replace("-Setup.exe","-Other.exe")); });
+        Reject(delegate { UpdateData.PublishedInstaller("v1.2.0",checksums+checksums); });
         var partial = UpdateData.Parse("{\"result\":\"partial\",\"updated\":2,\"skipped\":1}");
         Assert(UpdateData.IsComponentResult("Update",1,partial),"A committed partial update is a result, not a fatal error");
         Assert(!UpdateData.IsComponentResult("Update",1,null),"A failed update without a final report is fatal");

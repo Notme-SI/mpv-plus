@@ -25,6 +25,21 @@ $blob=$utf8.GetBytes(('blob '+$bytes.Length)+[char]0)+$bytes
 $sha=[Security.Cryptography.SHA1]::Create()
 try { $blobHash=([BitConverter]::ToString($sha.ComputeHash($blob))).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
 Assert ($blobHash -eq $entry.version) 'The manifest must pin the original Git blob'
+Assert ((Get-GitBlobHash $bytes) -eq $entry.version) 'Raw upstream source versions retain Git blob semantics'
+$fixed=[DateTimeOffset]::Parse('2026-12-03T00:00:00Z')
+$digest='sha256:'+('a'*64)
+$binary=$manifest.entries | Where-Object name -eq 'uosc'
+$catalog=@{format=1;generated=$fixed.ToString('o');releases=@{'tomasklaen/uosc'=@{tag_name='5.13.0';assets=@(@{
+    name='uosc.zip';browser_download_url='https://github.com/tomasklaen/uosc/releases/download/5.13.0/uosc.zip';digest=$digest
+})}}} | ConvertTo-Json -Depth 7
+$selected=Select-ComponentAsset (Read-ComponentCatalog $catalog $fixed) $binary
+Assert ($selected.asset.digest -ceq $digest -and $selected.releaseTag -ceq '5.13.0') 'Use the exact published digest and stable tag'
+$caught=$false
+try { Read-ComponentCatalog $catalog ($fixed.AddDays(3)) | Out-Null } catch { $caught=$_.Exception.Message -like 'Каталог компонентов устарел*' }
+Assert $caught 'An expired catalog must not report installed components up to date'
+$caught=$false
+try { Select-ComponentAsset (Read-ComponentCatalog ($catalog.Replace('github.com','example.com')) $fixed) $binary | Out-Null } catch { $caught=$_.Exception.Message -like 'Недопустимый адрес*' }
+Assert $caught 'A binary asset must use its known official GitHub repository'
 Assert ((Apply-Patches ($source.Replace("`n","`r`n")) $patches) -ceq $patched) 'Windows line endings must remain supported'
 $newVersion=$source.Replace('-- version: v2.1.0','-- version: v2.1.1')+"-- unrelated upstream addition`n"
 $expected=$patched.Replace('-- version: v2.1.0','-- version: v2.1.1')+"-- unrelated upstream addition`n"

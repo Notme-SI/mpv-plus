@@ -157,7 +157,7 @@
       "releaseTag": "2026-11-08-8bc468896e"
     }
   ],
-  "buildVersion": "1.3.2",
+  "buildVersion": "1.3.3",
   "extensionLayout": 2,
   "localFiles": {
     "extensions/lampa_context.lua": "5b08186c176cd1dd15986189d5c334769ed387f9ab8d718742bdf36d00b5be17",
@@ -189,11 +189,11 @@
     "maintenance/anime-online-tests.lua": "968336fe7a0729fa7b955595cd6569cc9b94e694c11670a15478d2aac592e7b9",
     "maintenance/anime-online-runtime-tests.lua": "ead1af5c1604bff41b239a761953e0b49f0f07e523bdab5cbc071deb932790fd",
     "maintenance/maintenance-menu-tests.lua": "4c2d432b66eb36b9f72ef8c5c962b44954db8da021e29cf5b9fb84d79306c50f",
-    "maintenance/Update-MPV.ps1": "434dbfca610292160aab3846349557c3ce4a1f81c580e7e96060331e213a96aa",
+    "maintenance/Update-MPV.ps1": "0a86345e7c8e1d4d3364bb507bd0f89fcfcc90b837f4b1a398416bfc0fbc6981",
     "maintenance/compatibility.lua": "ee799200a81f6bcf82fb1e93323bc6ee1bb23ad9ac8fcce0ec97a82cb4cd7853",
     "maintenance/theintrodb-api-tests.lua": "30372ee0466517ebc6f50a6998b7d5097494cfa3707ffd42004b53c4ed5238b1",
     "scripts/component_updates.lua": "d6cfd587a35628b9834dfe18fe48a2397e3b9481ff4395c2bcfd61dc2d0987a5",
-    "scripts/player_maintenance.lua": "fa92cc19f26214069ff76e466e5b7d1d7fe2ee74384d5af1a4562fb667a63052",
+    "scripts/player_maintenance.lua": "8d4989ada814a952d1b461b4ecc0a68138be69beeae33de2c43506ebc572afd8",
     "maintenance/update-runtime-tests.lua": "9b7cfdc11ef65c28ad07e701bdf428181906d68248f26fd7b088330016d96175",
     "maintenance/Update-Components.ps1": "92c50e7c8824e09f3f6000118e418927360528cfd84c5c612073fdf902c83cd4",
     "extensions/lucide_glyphs.lua": "22ae16e78115dc9850c9b842ea7bde94dd4ee9ccd2047d928bd8dc0f69a6f5e5",

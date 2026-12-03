@@ -14,11 +14,11 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("mpv+ Updates")]
-[assembly: AssemblyVersion("1.3.2.0")]
+[assembly: AssemblyVersion("1.3.3.0")]
 
 internal static class UpdateData {
     internal static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 4194304 };
-    internal const string Repository = "https://api.github.com/repos/Notme-SI/mpv-plus";
+    internal const string Site = "https://github.com/Notme-SI/mpv-plus";
     internal static string Text(IDictionary<string, object> data, string key) {
         object value; return data != null && data.TryGetValue(key, out value) ? Convert.ToString(value) : "";
     }
@@ -36,22 +36,67 @@ internal static class UpdateData {
         if (!Regex.IsMatch(text ?? "", @"^v?\d+\.\d+\.\d+$") || !Version.TryParse(text.TrimStart('v'), out version)) throw new InvalidDataException("Invalid release version");
         return version;
     }
-    internal static Dictionary<string, object> SetupAsset(Dictionary<string, object> release) {
-        VersionOf(Text(release, "tag_name"));
-        if (Text(release, "draft").Equals("True", StringComparison.OrdinalIgnoreCase) || Text(release, "prerelease").Equals("True", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Expected a stable release");
-        string version = Text(release, "tag_name").TrimStart('v');
-        Dictionary<string, object> found = null;
-        foreach (object item in (IEnumerable)release["assets"]) {
-            var asset = item as Dictionary<string, object>;
-            if (Text(asset, "name") != "mpv+-" + version + "-Setup.exe") continue;
-            if (found != null) throw new InvalidDataException("Ambiguous installer asset");
-            found = asset;
+    internal static string PublishedTag(Uri location) {
+        const string prefix = "/Notme-SI/mpv-plus/releases/tag/";
+        if (location == null || !location.IsAbsoluteUri || location.Scheme != "https" || location.Host != "github.com" ||
+            !location.IsDefaultPort || location.UserInfo != "" || location.Query != "" || location.Fragment != "" ||
+            !location.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal))
+            throw new InvalidDataException("Unexpected GitHub release address");
+        var tag = location.AbsolutePath.Substring(prefix.Length);
+        if (!tag.StartsWith("v", StringComparison.Ordinal)) throw new InvalidDataException("Expected a stable GitHub tag");
+        VersionOf(tag);
+        return tag;
+    }
+    internal static Dictionary<string, object> PublishedInstaller(string tag, string checksums) {
+        var version = VersionOf(tag).ToString();
+        var name = "mpv+-" + version + "-Setup.exe";
+        var pattern = @"^([a-fA-F0-9]{64})[ \t]+\*?" + Regex.Escape(name) + @"[ \t]*\r?$";
+        var matches = Regex.Matches(checksums, pattern, RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        if (matches.Count != 1) throw new InvalidDataException("Expected one official installer SHA-256");
+        return new Dictionary<string, object> {
+            { "name", name }, { "digest", "sha256:" + matches[0].Groups[1].Value.ToLowerInvariant() },
+            { "browser_download_url", Site + "/releases/download/" + tag + "/" + Uri.EscapeDataString(name) },
+        };
+    }
+    private static HttpWebRequest PublicRequest(string url) {
+        var request = (HttpWebRequest)WebRequest.Create(url);
+        request.UserAgent = "mpv-plus-updater";
+        request.Timeout = 30000;
+        request.ReadWriteTimeout = 30000;
+        request.AllowAutoRedirect = false;
+        return request;
+    }
+    private static string ReadPublishedText(string url, int maxLength) {
+        using (var response = (HttpWebResponse)PublicRequest(url).GetResponse())
+        using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8)) {
+            if (response.StatusCode != HttpStatusCode.OK || response.ContentLength > maxLength)
+                throw new InvalidDataException("Unexpected GitHub file response");
+            var characters = new char[maxLength + 1];
+            var count = reader.ReadBlock(characters, 0, characters.Length);
+            if (count > maxLength) throw new InvalidDataException("GitHub file is too large");
+            return new string(characters, 0, count);
         }
-        if (found == null) throw new InvalidDataException("Installer is missing from the release");
-        Uri url;
-        if (!Uri.TryCreate(Text(found, "browser_download_url"), UriKind.Absolute, out url) || url.Scheme != "https" || url.Host != "github.com" || !url.AbsolutePath.StartsWith("/Notme-SI/mpv-plus/releases/download/", StringComparison.Ordinal)) throw new InvalidDataException("Unexpected installer download address");
-        if (!Regex.IsMatch(Text(found, "digest"), "^sha256:[a-f0-9]{64}$")) throw new InvalidDataException("Installer has no SHA-256 checksum");
-        return found;
+    }
+    internal static Dictionary<string, object> CheckPlayer(string installed, out Dictionary<string, object> installer) {
+        installer = null;
+        string tag;
+        using (var response = (HttpWebResponse)PublicRequest(Site + "/releases/latest").GetResponse()) {
+            int code = (int)response.StatusCode;
+            Uri location;
+            if (code < 300 || code >= 400 || !Uri.TryCreate(response.ResponseUri, response.Headers[HttpResponseHeader.Location], out location))
+                throw new InvalidDataException("GitHub did not return the latest release tag");
+            tag = PublishedTag(location);
+        }
+        var published = VersionOf(tag);
+        var body = "";
+        if (published > VersionOf(installed)) {
+            var folder = "https://raw.githubusercontent.com/Notme-SI/mpv-plus/" + tag + "/releases/" + published + "/";
+            installer = PublishedInstaller(tag, ReadPublishedText(folder + "SHA256SUMS.txt", 16384));
+            try { body = ReadPublishedText(folder + "README.md", 65536); }
+            catch (WebException) { }
+            catch (InvalidDataException) { }
+        }
+        return new Dictionary<string, object> { { "tag_name", tag }, { "body", body } };
     }
     internal static string Quote(string value) {
         var result = new StringBuilder("\""); int slashes = 0;
@@ -232,7 +277,7 @@ internal sealed class UpdateWindow : Form {
         ThreadPool.QueueUserWorkItem(delegate {
             Exception error = null;
             try { action(); if (cancelled) throw new OperationCanceledException(); } catch (Exception ex) { error = ex; try { File.AppendAllText(log, DateTime.Now.ToString("s") + " " + ex + Environment.NewLine); } catch { } }
-            UI(delegate { SetBusy(false, false); progressFile = null; if (error == null) done(); else { status.Text = cancelled ? T("Проверка отменена", "Check cancelled") : T("Не удалось завершить обновление", "Could not complete the update"); hint.Text = cancelled ? "" : error.Message; hint.ForeColor = Color.FromArgb(245, 174, 151); progress.Value = 0; progress.Invalidate(); } });
+            UI(delegate { SetBusy(false, false); progressFile = null; if (error == null) done(); else { status.Text = cancelled ? T("Проверка отменена", "Check cancelled") : isInstall ? T("Не удалось завершить обновление", "Could not complete the update") : T("Не удалось проверить обновления", "Could not check for updates"); hint.Text = cancelled ? "" : error.Message; hint.ForeColor = Color.FromArgb(245, 174, 151); progress.Value = 0; progress.Invalidate(); } });
         });
     }
     private void CheckUpdates() {
@@ -242,20 +287,20 @@ internal sealed class UpdateWindow : Form {
             Run(delegate { report = RunBackend("Check"); }, delegate {
                 ShowComponents(report);
                 status.Text = available > 0 ? T("Доступно обновлений: ", "Updates available: ") + available : T("Все компоненты актуальны", "All components are up to date");
-                if (UpdateData.Text(report, "failed").Equals("True", StringComparison.OrdinalIgnoreCase)) status.Text = T("Часть компонентов не удалось проверить", "Some components could not be checked");
+                if (UpdateData.Text(report, "failed").Equals("True", StringComparison.OrdinalIgnoreCase)) status.Text =
+                    UpdateData.Text(report, "all_failed").Equals("True", StringComparison.OrdinalIgnoreCase)
+                        ? T("Не удалось проверить обновления компонентов", "Could not check for component updates")
+                        : T("Часть компонентов не удалось проверить", "Some components could not be checked");
                 hint.Text = T("Локальные изменения защищены. Перед установкой проверяется совместимость.", "Local changes are protected. Compatibility is checked before installation.");
             }, false);
         } else {
-            Run(delegate {
-                var request = (HttpWebRequest)WebRequest.Create(UpdateData.Repository + "/releases/latest"); request.UserAgent = "mpv-plus-updater"; request.Timeout = 30000;
-                using (var response = request.GetResponse()) using (var reader = new StreamReader(response.GetResponseStream())) release = UpdateData.Parse(reader.ReadToEnd());
-                if (UpdateData.VersionOf(UpdateData.Text(release, "tag_name")) > UpdateData.VersionOf(version)) asset = UpdateData.SetupAsset(release);
-            }, delegate {
+            Run(delegate { release = UpdateData.CheckPlayer(version, out asset); }, delegate {
                 string latest = UpdateData.Text(release, "tag_name").TrimStart('v');
                 playerInfo.Text = T("Установлена ", "Installed ") + version + T("   ·   На GitHub ", "   ·   On GitHub ") + latest;
                 string body = UpdateData.Text(release, "body"); int separator = body.IndexOf("\n---", StringComparison.Ordinal); if (separator >= 0) body = body.Substring(0, separator);
                 body = Regex.Replace(Regex.Replace(body, @"\[([^\]]+)\]\([^\)]+\)", "$1"), @"(?m)^#{1,6}\s*|\*\*|<[^>]+>|[\u2600-\u27BF\uFE0F]|[\uD800-\uDBFF][\uDC00-\uDFFF]", "").Trim();
-                notes.Text = Regex.Replace(Regex.Replace(body, @"^Windows", T("Что нового", "What's new")), @"(?m)^-\s*", "\n• ").Trim();
+                notes.Text = body == "" ? T("Выпуски и история изменений доступны на GitHub.", "Releases and changelog are available on GitHub.")
+                    : Regex.Replace(Regex.Replace(body, @"^Windows", T("Что нового", "What's new")), @"(?m)^-\s*", "\n• ").Trim();
                 status.Text = asset == null ? T("Установлена актуальная версия mpv+", "mpv+ is up to date") : T("Доступна версия mpv+ ", "mpv+ update available: ") + latest;
                 hint.Text = asset == null ? T("Можно отдельно проверить обновления компонентов.", "You can also check individual component updates.") : T("Загрузим проверенный установщик. Настройки сохранятся.", "Download a verified installer. Your settings will be preserved."); install.Enabled = asset != null;
             }, false);

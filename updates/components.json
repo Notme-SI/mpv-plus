@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "generated": "2026-12-03T18:25:21.424Z",
+  "releases": {
+    "tomasklaen/uosc": {
+      "tag_name": "5.13.0",
+      "assets": [
+        {
+          "name": "uosc.zip",
+          "browser_download_url": "https://github.com/tomasklaen/uosc/releases/download/5.13.0/uosc.zip",
+          "digest": "sha256:4be9da3289285300fa374496c3f1bfd7bb20ac08e890d25bd5a06b28eebe4882"
+        }
+      ]
+    },
+    "guessit-io/guessit": {
+      "tag_name": "v4.5.5",
+      "assets": [
+        {
+          "name": "guessit-windows.exe",
+          "browser_download_url": "https://github.com/guessit-io/guessit/releases/download/v4.5.5/guessit-windows.exe",
+          "digest": "sha256:9e042526a46bc626bc9d13294d778407568f9891c26f1d33b8a0e8233b9fbe5d"
+        }
+      ]
+    },
+    "zhongfly/mpv-winbuild": {
+      "tag_name": "2026-12-03-6a98198312",
+      "assets": [
+        {
+          "name": "mpv-x86_64-20261203-git-6a98198312.7z",
+          "browser_download_url": "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-03-6a98198312/mpv-x86_64-20261203-git-6a98198312.7z",
+          "digest": "sha256:1907ee57a1c3f2e088294f3ba5eae5ee6850b2966744929dc4f9a344f9ffe7b5"
+        },
+        {
+          "name": "ffmpeg-x86_64-git-979c397ce.7z",
+          "browser_download_url": "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-03-6a98198312/ffmpeg-x86_64-git-979c397ce.7z",
+          "digest": "sha256:80a0b9e7c2281abd79457217cdcd9aa7dae0507fc03ede61a149a99e87c1b0ae"
+        }
+      ]
+    }
+  }
+}
