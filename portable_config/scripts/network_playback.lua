@@ -227,19 +227,27 @@ local function stop_stat()
     if request then mp.abort_async_command(request);request=nil end
     stat={}
 end
-local function loading_reason()
-    if not session or not session.active or not policy.network(mp.get_property('path','')) then return end
-    if not session.loaded then return 'opening' end
-    if mp.get_property_bool('seeking',false) then return 'seeking' end
-    if mp.get_property_bool('paused-for-cache',false) then return 'buffering' end
-    local idle=mp.get_property_bool('core-idle',false) and not mp.get_property_bool('eof-reached',false)
+local function latest_loader(path)
     local loader=mp.get_property_native('user-data/torrserver-loading',{})
-    if idle and loader.media==mp.get_property('path','') and type(loader.time)=='number' and mp.get_time()-loader.time<1.3 then
-        if loader.state=='opening' or loader.state=='connecting external files' then return 'opening' end
+    if loader.media==path and type(loader.time)=='number' and mp.get_time()-loader.time<1.3 then return loader end
+end
+local hud=dofile(root..'/extensions/buffering_panel.lua')
+local loader_reason=hud.loader_reason
+local function loading_reason()
+    local path=mp.get_property('path','')
+    local loader=latest_loader(path)
+    if not session or not session.active or not policy.network(path) then return loader_reason(loader) end
+    if not session.loaded then
+        if loader_reason(loader)=='loading' or stat.download_speed or stat.filled then return 'loading' end
+        return 'opening'
     end
+    if mp.get_property_bool('paused-for-cache',false) then return loader_reason(loader) or 'buffering' end
+    local idle=mp.get_property_bool('core-idle',false) and not mp.get_property_bool('eof-reached',false)
+    if idle and loader_reason(loader) then return loader_reason(loader) end
     -- uosc can show its spinner for core-idle without paused-for-cache.
     local progress=mp.get_property_number('cache-buffering-state')
-    if idle and (not mp.get_property_bool('pause',false) or progress and progress<100) then return 'buffering' end
+    if idle and (progress and progress<100
+        or not mp.get_property_bool('pause',false) and not mp.get_property_bool('seeking',false)) then return 'buffering' end
 end
 local function buffering() return loading_reason()~=nil end
 local draw_buffering
@@ -278,7 +286,10 @@ local function menu()
     elseif mp.get_property_bool('pause',false) and recovery.state=='playing' then state='Пауза' end
     local cache=mp.get_property_native('demuxer-cache-state',{})
     local context=mp.get_property_native('user-data/torrserver-context',{})
-    local bitrate=media_bitrate(mp.get_property('path',''),mp.get_property_number('duration'))
+    local path=mp.get_property('path','')
+    local loader=latest_loader(path)
+    local torrent=source.stream(path)
+    local bitrate=media_bitrate(path,mp.get_property_number('duration'))
     local items={
         {title='Восстановление после обрыва',hint=opts.reconnect and 'ВКЛ' or 'ВЫКЛ',value={'script-binding','network_playback/toggle'}},
         {title='Буфер',items={
@@ -286,7 +297,7 @@ local function menu()
             {title='Стандартный',hint='60 с · 256 МБ вперёд / 128 МБ назад',active=opts.buffer=='normal',value={'script-message-to','network_playback','buffer','normal'}},
             {title='Увеличенный',hint='180 с · 512 МБ вперёд / 256 МБ назад',active=opts.buffer=='large',value={'script-message-to','network_playback','buffer','large'}},
         }},
-        {title='Источник',hint=source.stream(mp.get_property('path','')) and 'TorrServer' or policy.network(mp.get_property('path','')) and 'HTTP' or 'Файл',selectable=false},
+        {title='Источник',hint=(torrent or loader) and 'TorrServer' or policy.network(path) and 'HTTP' or 'Файл',selectable=false},
         {title='Состояние',hint=state,selectable=false},
         {title='Запас видео',hint=number(player_time(cache,bitrate))..' '..ui.text('с'),selectable=false},
         {title='Буфер плеера',hint=number(cache['fw-bytes'] and cache['fw-bytes']/1048576,'%.1f')..' '..ui.text('МБ'),selectable=false},
@@ -299,18 +310,29 @@ local function menu()
         {title=ui.language()=='en' and 'Save loading report' or 'Сохранить отчёт о загрузке',
             value={'script-binding','network_playback/report'}},
     }
-    if context.media==mp.get_property('path','') and context.title then
+    if context.media==path and context.title then
         items[#items+1]={title=ui.language()=='en' and 'Torrent' or 'Раздача',hint=context.title,selectable=false}
         if context.path then items[#items+1]={title=ui.language()=='en' and 'File' or 'Файл',hint=context.path,selectable=false} end
     end
-    if source.stream(mp.get_property('path','')) then
+    if torrent or loader then
         items[#items+1]={title='TorrServer',hint=stat.unavailable and 'Нет ответа' or stat.download_speed and 'Подключён' or 'Ожидание данных',selectable=false}
         items[#items+1]={title='Кеш TorrServer',hint=number(megabytes(stat.filled),'%.1f')..' / '..number(megabytes(stat.capacity),'%.1f')..' '..ui.text('МБ'),selectable=false}
         items[#items+1]={title='Загрузка TorrServer',hint=number(stat.download_speed and stat.download_speed*8/1000000,'%.1f')..' Мбит/с',selectable=false}
-        items[#items+1]={title='Пиры / сиды',hint=number(stat.active_peers)..' / '..number(stat.connected_seeders),selectable=false}
+        local active,total,seeders=stat.active_peers,stat.total_peers,stat.connected_seeders
+        if loader then
+            local a,t,s=tostring(loader.peers or ''):match('^(%d+)%s*/%s*(%d+)%s*·%s*(%d+)$')
+            active,total,seeders=active or tonumber(a),total or tonumber(t),seeders or tonumber(s)
+        end
+        if active or total then
+            items[#items+1]={title=ui.language()=='en' and 'Peers: active / total' or 'Пиры: активные / всего',
+                hint=number(active)..' / '..number(total),selectable=false}
+        end
+        if seeders then
+            items[#items+1]={title=ui.language()=='en' and 'Connected seeders' or 'Подключённые сиды',
+                hint=number(seeders),selectable=false}
+        end
     end
-    local loader=mp.get_property_native('user-data/torrserver-loading',{})
-    if loader.media==mp.get_property('path','') and type(loader.time)=='number' and mp.get_time()-loader.time<1.3 then
+    if loader then
         for _,pair in ipairs({{'Файл',loader.file},{'Внешние дорожки',loader.extra}}) do
             if pair[2] and pair[2]~='' then items[#items+1]={title=pair[1],hint=pair[2],selectable=false} end
         end
@@ -320,33 +342,27 @@ local function menu()
         footnote='Изменения действуют сразу. Кеш TorrServer и буфер плеера работают отдельно; перемотка вне сохранённого диапазона требует загрузки.'}
 end
 local function update_menu() if diagnostics then mp.commandv('script-message-to','uosc','update-menu',utils.format_json(menu())) end end
-local panel=dofile(root..'/extensions/buffering_panel.lua').new(ui)
+local panel=hud.new(ui)
 draw_buffering=function()
     local cache=mp.get_property_native('demuxer-cache-state',{})
     local reason=loading_reason()
     local path=mp.get_property('path','')
-    local loader=mp.get_property_native('user-data/torrserver-loading',{})
-    if loader.media~=path or type(loader.time)~='number' or mp.get_time()-loader.time>=1.3 then loader=nil end
-    local context=mp.get_property_native('user-data/torrserver-context',{})
-    if context.media~=path then context={} end
+    local loader=latest_loader(path)
     local bitrate=media_bitrate(path,mp.get_property_number('duration'))
-    local data={active=reason~=nil,managed=session and session.active and policy.network(path) or false,
+    local data={active=reason~=nil,managed=true,
         reason=reason,torrent=source.stream(path)~=nil or loader~=nil,stat=stat,loader=loader,
         seconds=player_time(cache,bitrate),speed=mp.get_property_number('cache-speed'),
         forward_bytes=cache['fw-bytes'],back_bytes=cache['total-bytes'] and cache['fw-bytes'] and math.max(0,cache['total-bytes']-cache['fw-bytes']),
-        progress=mp.get_property_number('cache-buffering-state'),dropped=mp.get_property_number('frame-drop-count'),
-        bitrate=bitrate,
-        avsync=mp.get_property_number('avsync'),profile=cache_profile,
+        progress=mp.get_property_number('cache-buffering-state'),bitrate=bitrate,
         media=mp.get_property_native('user-data/media-info',{}),hwdec=mp.get_property('hwdec-current'),
-        display_fps=mp.get_property_number('display-fps'),
-        torrent_context=context,
+        dropped=mp.get_property_number('frame-drop-count'),avsync=mp.get_property_number('avsync'),
         icon_style=mp.get_property_native('user-data/player-ui/icon-style','glass'),
         interface_scale=mp.get_property_native('user-data/player-ui/interface-scale',1),
         show_buffer=mp.get_property_native('user-data/player-ui/buffer-visible',false),
         show_statistics=mp.get_property_native('user-data/player-ui/statistics-visible',false)}
     mp.set_property_native('user-data/network-buffering',data)
-    if data.managed and data.active then sample() end
-    if not data.active then panel.hide();return end
+    if session and session.active and data.active then sample() end
+    if not data.active or not (data.show_buffer or data.show_statistics) then panel.hide();return end
     panel.draw(data)
 end
 mp.add_key_binding(nil,'report',function()
@@ -403,7 +419,8 @@ end)
 mp.observe_property('user-data/torrserver-loading','native',refresh_telemetry)
 mp.register_event('file-loaded',refresh_telemetry)
 mp.register_event('playback-restart',refresh_telemetry)
-mp.register_event('start-file',function()samples={};last_sample=nil;stop_stat();refresh_telemetry()end)
+mp.register_event('start-file',function()panel.hide();samples={};last_sample=nil;stop_stat();refresh_telemetry()end)
 mp.register_event('end-file',function()stop_stat();refresh_telemetry()end)
 mp.register_event('shutdown',function()if telemetry_timer then telemetry_timer:kill()end;panel.hide()end)
 status('idle')
+mp.set_property_native('user-data/network-buffering',{managed=true,active=false})

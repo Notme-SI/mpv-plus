@@ -3,7 +3,7 @@ return function(path)
     local saved={};for _,key in ipairs({'mp.options','mpv-build/ui_locale','mpv-build/user_settings'})do saved[key]=package.loaded[key]end
     local utils=require 'mp.utils'
     local hash=string.rep('a',40)
-    local props={path='edl://!new_stream;http://user:pass@other.invalid:8090/prefix/stream/Episode%20Three.mkv?link='..hash..'&index=3&play&token=fixture',pause=false,['time-pos']=30,duration=1400,['demuxer-cache-duration']=.2,['cache-speed']=1048576}
+    local props={path='edl://!new_stream;http://user:pass@other.invalid:8090/prefix/stream/Episode%20Three.mkv?link='..hash..'&index=3&play&token=fixture',pause=false,['time-pos']=30,duration=1400,['demuxer-cache-duration']=.2}
     props['user-data/player-ui/buffer-visible']=true;props['user-data/player-ui/statistics-visible']=true
     local events,observers,hooks,messages,bindings,timers,requests,commands={},{},{},{},{},{},{},{}
     local overlay={remove=function(self)self.visible=false end,update=function(self)self.visible=true end}
@@ -29,8 +29,11 @@ return function(path)
         package.loaded['mpv-build/ui_locale']={install_messages=noop,text=function(v)return v end,language=function()return 'ru'end}
         io.open=function(name,mode)if name:sub(1,7)=='memory:'then return {write=function(_,text)if name=='memory:network-report.json'then report_data=text end;return true end,close=function()return true end}end;return open(name,mode)end
         dofile(path('scripts/network_playback.lua'));emit('start-file',{playlist_entry_id=1})
-        assert(overlay.visible and props['user-data/network-buffering'].reason=='opening','Opening always shows the full network panel')
-        assert(overlay.data:find('Мбит/с',1,true) and overlay.data:find('Открытие потока',1,true),'Opening explains the current stage')
+        assert(overlay.visible and props['user-data/network-buffering'].reason=='opening','An active opening enables both configured overlays')
+        assert(overlay.data:find('Статистика сети',1,true) and overlay.data:find('\\1a&HAD&\\p4}',1,true)
+            and not overlay.data:find('Мбит/с',1,true) and not overlay.data:find('Буфер ',1,true),
+            'Opening shows the ring and statistics title before the first known torrent measurements')
+        props['cache-speed']=1048576
         hooks.on_load();emit('file-loaded')
         assert(props['file-local-options/demuxer-max-bytes']==128*1048576 and props['file-local-options/demuxer-max-back-bytes']==128*1048576,'Auto distinguishes TorrServer and retains back buffer')
         assert(#requests==1 and requests[1].aborted and not overlay.visible,'Opening poll stops during ordinary playback')
@@ -41,8 +44,17 @@ return function(path)
         local request=requests[2];assert(request.args[#request.args]=='http://user:pass@other.invalid:8090/prefix/cache?token=fixture','Use active stream origin, prefix and authentication')
         local body=utils.parse_json(request.args[#request.args-1]);assert(body.action=='get'and body.hash==hash)
         observers['paused-for-cache']();assert(#requests==2,'Single-flight statistics')
-        request.fn(true,{status=0,stdout=utils.format_json({Capacity=100*1048576,Filled=50*1048576,Torrent={download_speed=2*1048576,active_peers=7,connected_seeders=3}})})
-        assert(overlay.data:find('Загрузка торрента: 16.8 Мбит/с',1,true) and overlay.data:find('50 / 100 МБ',1,true),'Show actual server stats separately from player read speed')
+        request.fn(true,{status=0,stdout=utils.format_json({Capacity=100*1048576,Filled=50*1048576,Torrent={download_speed=2*1048576,active_peers=7,total_peers=21,connected_seeders=3}})})
+        assert(overlay.data:find('16.8 Мбит/с',1,true) and overlay.data:find('50.00 / 100 МБ',1,true)
+            and overlay.data:find('7 / 21',1,true) and overlay.data:find('Раздают',1,true)
+            and overlay.data:find('50%',1,true),'Show actual server readings and the independently enabled group panel')
+        assert(not bindings['loading-details'] and not overlay.data:find('Подробнее',1,true),'The groups are available without expanding a HUD')
+        bindings.menu()
+        local detailed=assert(utils.parse_json(commands[#commands][4]))
+        local rows={};for _,item in ipairs(detailed.items) do rows[item.title]=item.hint end
+        assert(rows['Пиры: активные / всего']=='7 / 21' and rows['Подключённые сиды']=='3','Detailed statistics label each counter')
+        observers['user-data/uosc/menu/type']('user-data/uosc/menu/type',nil)
+        local before_redraw=#requests
         bindings.report()
         local report=assert(utils.parse_json(report_data))
         assert(report.source=='TorrServer' and report.current.player_seconds==.2 and report.current.server_bytes==50*1048576 and #report.samples>0,'Loading report captures both cache layers and recent state')
@@ -50,18 +62,23 @@ return function(path)
         props['demuxer-cache-duration']=0
         props['demuxer-cache-state']={['ts-per-stream']={{type='video',['cache-duration']=6.8}}}
         observers['demuxer-cache-state']()
-        assert(overlay.data:find('Буфер плеера: 7 с',1,true) and #requests==2,'Fresh video cache telemetry redraws statistics without a server request')
+        assert(overlay.data:find('50.00 / 100 МБ',1,true) and #requests==before_redraw,'Player cache telemetry does not obscure the server cache')
         props['user-data/player-ui/buffer-visible']=false;observers['user-data/player-ui/buffer-visible']()
-        assert(overlay.visible and not overlay.data:find('В буфере ',1,true) and overlay.data:find('Ожидание данных',1,true),'Hide buffer independently')
+        assert(overlay.visible and overlay.data:find('Статистика сети',1,true) and not overlay.data:find('\\1a&HAD&\\p4}',1,true),
+            'Full mode appears without the central ring')
         props['user-data/player-ui/statistics-visible']=false;observers['user-data/player-ui/statistics-visible']()
-        assert(not overlay.visible,'Both switches off remove the overlay immediately')
+        assert(not overlay.visible,'Both disabled settings hide network loading UI')
         props['user-data/player-ui/buffer-visible']=true;observers['user-data/player-ui/buffer-visible']()
-        assert(overlay.visible and overlay.data:match('}16%.8 Мбит/с%s*$') and not overlay.data:find('Ожидание данных',1,true),'Speed-only overlay')
+        assert(overlay.visible and overlay.data:find('16.8 Мбит/с',1,true) and overlay.data:find('\\1a&HAD&\\p4}',1,true)
+            and not overlay.data:find('Статистика сети',1,true),'Ordinary mode appears without the full panel')
         props['user-data/player-ui/statistics-visible']=true;observers['user-data/player-ui/statistics-visible']()
         props['paused-for-cache']=false;observers['paused-for-cache']();assert(not overlay.visible)
         for i=1,4 do
             props.seeking=true;observers.seeking()
-            assert(overlay.visible and props['user-data/network-buffering'].reason=='seeking','Every seek shows statistics')
+            assert(not overlay.visible,'A cached seek without a loading stall stays clear')
+            props['paused-for-cache']=true;observers['paused-for-cache']()
+            assert(overlay.visible and props['user-data/network-buffering'].reason=='buffering','Actual buffering after a seek shows statistics')
+            props['paused-for-cache']=false;observers['paused-for-cache']()
             props.seeking=false;observers.seeking();assert(not overlay.visible)
             props['core-idle']=true;observers['core-idle']()
             assert(overlay.visible,'Core idle must show statistics even when paused-for-cache is false')
@@ -85,8 +102,8 @@ return function(path)
         observers['user-data/torrserver-loading']()
         assert(not overlay.visible,'Loader cache heuristics cannot cover active playback')
         props['core-idle']=true;observers['core-idle']()
-        assert(overlay.visible and overlay.data:find('97.46 Mbps',1,true) and overlay.data:find('0.10 / 0.10 ГБ',1,true)
-            and overlay.data:find('16 / 41 · 14',1,true) and overlay.data:find('Ожидание данных',1,true),'Retain the original loader data before a standard stream endpoint is known')
+        assert(overlay.visible and overlay.data:find('97.5 Мбит/с',1,true) and overlay.data:find('0.10 / 0.10 ГБ',1,true)
+            and overlay.data:find('16 / 41',1,true) and not overlay.data:find('Загрузка торрента',1,true),'Retain loader metrics before a standard stream endpoint is known')
         assert(#requests==count,'Opaque URLs must not query an unrelated configured server')
         props['core-idle']=false;props['user-data/torrserver-loading']={};observers['user-data/torrserver-loading']();assert(not overlay.visible)
         emit('end-file',{playlist_entry_id=2,reason='stop'})

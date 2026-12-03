@@ -1,117 +1,305 @@
--- Compact loading diagnostics. The full values remain in Network and buffer.
 local M={}
-local style=dofile(mp.command_native({'expand-path','~~/'})..'/extensions/overlay_style.lua')
-local measure=dofile(mp.command_native({'expand-path','~~/'})..'/extensions/text_metrics.lua')
-local glyphs=dofile(mp.command_native({'expand-path','~~/'})..'/extensions/lucide_glyphs.lua')
+local root=mp.command_native({'expand-path','~~/'})
+local style=dofile(root..'/extensions/overlay_style.lua')
+local measure=dofile(root..'/extensions/text_metrics.lua')
+local mib=1048576
+
+local function number(value, signed)
+    value=tonumber(value)
+    if value and math.abs(value)<math.huge and (signed or value>=0) then return value end
+end
+local function nonempty(value)
+    if type(value)=='string' and value~='' and value~='—' then return value end
+end
+local function format(value,pattern)
+    if value then return pattern:format(value) end
+end
+local function mb(value)
+    local bytes=number(value)
+    return bytes and bytes/mib
+end
+local speeds={bps=.000001,kbps=.001,Mbps=1,Gbps=1000,Tbps=1000000}
+function M.loader_reason(loader)
+    local state=loader and loader.state
+    if type(state)~='string' then return end
+    if state:find('caching',1,true) then return 'loading' end
+    if state:find('opening',1,true) then return 'opening' end
+    if state:find('connecting external files',1,true) then return 'tracks' end
+end
+
+local function rate(value)
+    if type(value)~='string' then return end
+    local amount,unit=value:match('^([%d%.]+)%s+([%a]+)$')
+    local real=number(amount)
+    if real and speeds[unit] then return real*speeds[unit] end
+end
+
+local function readings(data,en)
+    local stat,loader=data.stat or {},data.loader or {}
+    local speed=en and 'Mbps' or 'Мбит/с'
+    local megabyte,second=en and 'MiB' or 'МБ',en and 's' or 'с'
+    local player_speed=number(data.speed)
+    local transfer=player_speed and player_speed*8/1000000
+    local player_buffer=mb(data.forward_bytes)
+    local seconds=number(data.seconds)
+    local reserve=format(seconds,'%.1f '..second)
+    local filled,capacity=mb(stat.filled),mb(stat.capacity)
+    local progress=number(data.progress)
+    local player_progress=format(progress and math.min(100,progress),'%.0f%%')
+    local cache,cache_progress
+    if data.torrent then
+        local server_speed=number(stat.download_speed)
+        transfer=server_speed and server_speed*8/1000000 or rate(loader.speed)
+        if filled and capacity then
+            cache=('%.2f / %.0f %s'):format(filled,capacity,megabyte)
+        elseif filled then
+            cache=('%.2f %s'):format(filled,megabyte)
+        elseif nonempty(loader.cache) then
+            cache=en and loader.cache or loader.cache:gsub(' GB',' ГБ'):gsub(' MiB',' МБ')
+            local load,target=loader.cache:match('^([%d%.]+)%s*/%s*([%d%.]+)%s+[%a]+$')
+            filled,capacity=number(load),number(target)
+        end
+        if filled and capacity and capacity>0 then cache_progress=('%.0f%%'):format(math.min(100,filled/capacity*100)) end
+    else
+        cache=format(player_buffer,'%.1f '..megabyte) or reserve
+        cache_progress=player_progress
+    end
+    local download=format(transfer,'%.1f '..speed)
+    if not data.show_statistics then return download,cache end
+
+    local groups={}
+    local rows
+    local function row(label,value)
+        if value then rows[#rows+1]={label,value} end
+    end
+    local function group(title)
+        rows={}
+        groups[#groups+1]={title=title,rows=rows}
+    end
+    group(en and 'Download and buffer' or 'Загрузка и буфер')
+    row(en and 'Download' or 'Загрузка',download)
+    row(en and 'Buffer' or 'Буфер',cache)
+    row(en and 'Buffer fill' or 'Заполнение',cache_progress)
+    if data.torrent then
+        group(en and 'Torrent' or 'Раздача')
+        local a,t,s=tostring(loader.peers or ''):match('^(%d*)%s*/%s*(%d*)%s*·%s*(%d*)$')
+        local active,total,seeders=number(stat.active_peers or a),number(stat.total_peers or t),number(stat.connected_seeders or s)
+        if active and total then
+            row(en and 'Peers: active / total' or 'Пиры: активные / всего',('%d / %d'):format(active,total))
+        else
+            row(en and 'Active peers' or 'Активные пиры',format(active,'%d'))
+            row(en and 'Total peers' or 'Всего пиров',format(total,'%d'))
+        end
+        row(en and 'Seeders' or 'Раздают',format(seeders,'%d'))
+        if stat.unavailable then
+            local auth=stat.http_status==401 or stat.http_status==403
+            row(en and 'Server' or 'Сервер',auth and (en and 'Sign-in required' or 'Нужен вход') or (en and 'No response' or 'Нет ответа'))
+        end
+        if nonempty(loader.extra) and not loader.extra:match('^Connected %d+ external files$') then
+            row(en and 'Tracks' or 'Дорожки',en and loader.extra or loader.extra:gsub('Connected ','Подключено '):gsub(' external files',''):gsub('Errors:','Ошибки:'))
+        end
+    end
+    group(en and 'Player' or 'Плеер')
+    if data.torrent then
+        row(en and 'Player buffer fill' or 'Буфер плеера, %',player_progress)
+        row(en and 'Buffer ahead' or 'Буфер вперёд',format(player_buffer,'%.1f '..megabyte))
+        row(en and 'Player reads' or 'Чтение mpv+',format(player_speed and player_speed*8/1000000,'%.1f '..speed))
+    end
+    row(en and 'Buffer behind' or 'Буфер назад',format(mb(data.back_bytes),'%.1f '..megabyte))
+    if data.torrent or player_buffer then row(en and 'Video reserve' or 'Запас видео',reserve) end
+    local bitrate=number(data.bitrate)
+    row(en and 'Average bitrate' or 'Средний битрейт',format(bitrate and bitrate/1000000,'%.1f '..speed))
+    local video=(data.media or {}).video
+    if video then
+        local resolution=video.width and video.height and (video.width..'×'..video.height)
+        local codec=nonempty(video.codec)
+        row(en and 'Video' or 'Видео',resolution and codec and (resolution..' · '..codec) or resolution or codec)
+    end
+    local decoder=nonempty(data.hwdec)
+    row(en and 'Decoder' or 'Декодер',decoder=='no' and (en and 'Software' or 'Программный') or decoder)
+    row(en and 'Dropped frames' or 'Пропущено кадров',format(number(data.dropped),'%d'))
+    row(en and 'Audio / video offset' or 'Сдвиг звука',format(number(data.avsync,true),'%.3f '..second))
+    return download,cache,groups
+end
+
+local function ring(ass,x,y,radius,thickness,color,opacity,start,sweep)
+    ass:new_event()
+    ass:append(('{\\rDefault\\an7\\pos(0,0)\\bord0\\shad0\\blur0.3\\1c&H%s&\\1a&H%02X&\\p4}')
+        :format(color,math.floor((1-opacity)*255+.5)))
+    local steps=math.ceil(sweep*radius/2)
+    local function edge(r,from,to,first)
+        for i=0,steps do
+            local angle=from+(to-from)*i/steps
+            local command=i==0 and (first and 'm ' or 'l ') or i==1 and first and 'l ' or ''
+            ass:append(('%s%.2f %.2f '):format(command,(x+r*math.cos(angle))*8,(y+r*math.sin(angle))*8))
+        end
+    end
+    edge(radius,start,start+sweep,true)
+    edge(radius-thickness,start+sweep,start,false)
+    ass:draw_stop()
+end
+
 function M.new(ui)
-    local assdraw=require 'mp.assdraw'
     local metrics=measure.new()
-    local overlay=mp.create_osd_overlay('ass-events');overlay.z=1100
-    local function valid(n) n=tonumber(n);return n and n==n and math.abs(n)<math.huge and n>=0 and n or nil end
-    local function metric(n,unit,precision)
-        n=tonumber(n)
-        if not n or n~=n or math.abs(n)==math.huge or n<0 then return '—' end
-        return string.format('%.'..(precision or 1)..'f',n)..(unit and ' '..unit or '')
+    local assdraw=require 'mp.assdraw'
+    local overlay=mp.create_osd_overlay('ass-events')
+    overlay.z=1100
+    local current,body,wheel_bound,timer,frame
+    local scroll,scroll_max=0,0
+    local render
+    local font='Segoe UI Semibold'
+    local function pointer_in_panel()
+        if not body or not mp.get_property_native or mp.get_property_native('user-data/uosc/menu/type')
+            or mp.get_property_native('user-data/mpv/console/open') then return false end
+        local p=mp.get_property_native('mouse-pos',{})
+        return p.hover~=false and p.x and p.y and p.x>=body.x0 and p.x<=body.x1 and p.y>=body.y0 and p.y<=body.y1
     end
-    local function mb(n)return valid(n) and n/1048576 end
-    local function join(parts)
-        local out={};for _,v in ipairs(parts)do if v and v~='' then out[#out+1]=v end end
-        return table.concat(out,' · ')
+    local function update_bindings()
+        if not mp.add_forced_key_binding then return end
+        local bind=scroll_max>0 and not not pointer_in_panel()
+        if bind==wheel_bound then return end
+        for _,direction in ipairs({{'up',-2},{'down',2}}) do
+            local name='network-statistics-'..direction[1]
+            if bind then
+                mp.add_forced_key_binding('WHEEL_'..direction[1]:upper(),name,function()
+                    scroll=math.max(0,math.min(scroll+direction[2],scroll_max))
+                    render()
+                end)
+            else mp.remove_key_binding(name) end
+        end
+        wheel_bound=bind
     end
-    return {hide=function()overlay:remove()end,draw=function(data)
-        local w,h=mp.get_osd_size()
-        if w<100 or h<100 or data.reason~='opening' and data.show_buffer==false and data.show_statistics==false then overlay:remove();return end
-        local en,scale=ui.language()=='en',math.max(.65,math.min(2,h/720))*(data.interface_scale or 1)
-        local second,megabyte,speed=en and 's' or 'с',en and 'MiB' or 'МБ',en and 'Mbps' or 'Мбит/с'
-        local font='Segoe UI Semibold'
+    local function hide_frame()
+        if timer then timer:kill();timer=nil end
+        frame,body=nil,nil
+        scroll,scroll_max=0,0
+        update_bindings()
+        overlay:remove()
+    end
+    local function paint()
+        if not frame then return end
+        local f=frame
         local ass=assdraw.ass_new()
-        local function box(x,y,width,height,radius)
-            style.panel(ass,{x0=x,y0=y,x1=x+width,y1=y+height},scale,data.icon_style or 'glass',false,radius or 7*scale)
+        if f.radius then
+            local phase=f.animate and mp.get_time()*4.6*f.motion or .25
+            ring(ass,f.w/2,f.h/2,f.radius,3*f.scale,f.accent,1,phase,1.75)
         end
-        local function text(value,x,y,size,width)
-            value=measure.escape(value)
-            ass:new_event();ass:append(string.format('{\\rDefault\\an7\\pos(%.1f,%.1f)\\fnSegoe UI Semibold\\fs%.1f\\alpha&H00&\\1c&HFFFFFF&\\bord0\\shad1\\4c&H000000&\\4a&H20&\\q2%s}%s',
-                x,y,size*scale,string.format('\\clip(%d,%d,%d,%d)',math.floor(x),math.floor(y),math.floor(x+width),math.ceil(y+size*scale*1.5)),value))
+        overlay.res_x,overlay.res_y=f.w,f.h
+        overlay.data=f.radius and f.static..'\n'..ass.text or f.static
+        overlay:update()
+    end
+    render=function()
+        local data=current
+        local w,h=mp.get_osd_size()
+        if not data or not (data.show_buffer or data.show_statistics) or w<160 or h<120 then
+            hide_frame();return
         end
-        local function icon(name,x,y,size)
-            ass:new_event()
-            ass:append(string.format('{\\rDefault\\an5\\pos(%.1f,%.1f)\\fnlucide\\fs%.1f\\alpha&H00&\\1c&HFFFFFF&\\bord0\\shad0}%s',
-                x,y,size*scale,glyphs[name]))
+        local en=ui.language()=='en'
+        local scale=math.min(2,math.max(1,h/720))*(data.interface_scale or 1)
+        local skin=mp.get_property_native and mp.get_property_native('user-data/uosc/loading-style',{}) or {}
+        local foreground,accent=skin.foreground or 'FFFFFF',skin.accent or '9AC3D8'
+        local asstext=assdraw.ass_new()
+        local function width(value,size) return metrics.width(value,size*scale,font) end
+        local function text(value,x,y,size,limit,align,color,alpha)
+            asstext:new_event()
+            asstext:append(('{\\rDefault\\an%d\\pos(%.1f,%.1f)\\fn%s\\fs%.1f\\1c&H%s&\\1a&H%02X&\\bord0.65\\3c&H000000&\\3a&H55&\\shad0\\q2}%s')
+                :format(align,x,y,font,size*scale,color or foreground,alpha or 0,
+                    measure.escape(metrics.fit(value,math.max(0,limit),size*scale,font))))
         end
-        local function rate(value)
-            if valid(value) then return metric(value/1000000,speed) end
+
+        local download,cache,groups=readings(data,en)
+        local radius=math.min(22*scale,h*.12)
+        local buffer=cache and ((en and 'Buffer ' or 'Буфер ')..cache)
+        local right,top=math.min(16*scale,w*.04),math.min(46*scale,h*.1)
+        local maximum=math.min(292*scale,w-2*right)
+        if data.show_buffer and data.show_statistics then
+            local occupied=math.max(radius,width(download,21)/2,width(buffer,16)/2)
+            maximum=math.min(maximum,math.max(w*.30,w/2-right-occupied-8*scale))
         end
-        local seconds=math.floor((valid(data.seconds) or 0)+.5)
-        local reserve=seconds>0 and metric(seconds,second,0) or nil
-        local read=rate(valid(data.speed) and data.speed*8)
-        local bitrate=rate(data.bitrate)
-        local s,loader=data.stat or {},data.loader
-        local transfer=data.torrent and (rate(valid(s.download_speed) and s.download_speed*8) or loader and loader.speed)
-        if transfer=='' then transfer=nil end
-        if data.show_statistics~=false then
-            local rows={}
-            local function row(value) if value and value~='' then rows[#rows+1]=value end end
-            local headers={opening=en and 'Opening stream' or 'Открытие потока',seeking=en and 'Seeking' or 'Перемотка',buffering=en and 'Waiting for data' or 'Ожидание данных'}
-            local header=headers[data.reason] or (en and 'Loading' or 'Загрузка')
-            local maximum=math.min(w-28*scale,375*scale)
-            local content=maximum-28*scale
-            local buffered=join({reserve or '',data.forward_bytes and metric(mb(data.forward_bytes),megabyte,0) or ''})
-            row((en and 'Player buffer: ' or 'Буфер плеера: ')..(buffered~='' and buffered or '—'))
-            if read then row((en and 'Player reads: ' or 'Чтение mpv+: ')..read) end
-            if bitrate then row((en and 'Average file bitrate: ' or 'Средний битрейт файла: ')..bitrate) end
-            if data.torrent then
-                if transfer then row((en and 'Torrent download: ' or 'Загрузка торрента: ')..transfer) end
-                local cache=valid(s.capacity) and metric(mb(s.filled),nil,0)..' / '..metric(mb(s.capacity),megabyte,0)
-                    or loader and type(loader.cache)=='string' and (en and loader.cache or loader.cache:gsub(' GB',' ГБ'))
-                if cache and cache~='' then row((en and 'Server cache: ' or 'Кеш сервера: ')..cache) end
-                local peers=valid(s.active_peers) and metric(s.active_peers,nil,0)..' / '..metric(s.connected_seeders,nil,0)
-                    or loader and loader.peers
-                if peers and peers~='' then row((en and 'Peers / seeds: ' or 'Пиры / сиды: ')..peers) end
-                if s.unavailable and not transfer then
-                    row((s.http_status==401 or s.http_status==403) and (en and 'Server sign-in required' or 'Сервер требует авторизацию')
-                        or (en and 'Server statistics unavailable' or 'Статистика сервера недоступна'))
+        local x=w-right-maximum
+        local center_limit=data.show_statistics and math.max(0,2*(x-w/2-5*scale)) or w-24*scale
+        if data.show_buffer then
+            ring(asstext,w/2,h/2,radius+1.5*scale,6*scale,'000000',.45,0,2*math.pi)
+            ring(asstext,w/2,h/2,radius,3*scale,foreground,.32,0,2*math.pi)
+            local y=h/2+radius+9*scale
+            if download then
+                text(download,w/2,y,21,center_limit,8)
+                y=y+24*scale
+            end
+            if buffer then
+                if width(buffer,16)>center_limit and width(cache,16)<=center_limit then
+                    text(en and 'Buffer' or 'Буфер',w/2,y,16,center_limit,8)
+                    y=y+18*scale
+                    buffer=cache
                 end
-                if loader and type(loader.extra)=='string' and loader.extra~='' and not loader.extra:match('^Connected %d+ external files$') then
-                    row(en and loader.extra or loader.extra:gsub('Connected ','Подключено '):gsub(' external files',' внешних файлов'):gsub('Errors:','Ошибки:'))
+                text(buffer,w/2,y,16,center_limit,8)
+            end
+        end
+
+        body=nil
+        scroll_max=0
+        if groups then
+            local pad,step=12*scale,19*scale
+            local l,r=x+pad,w-right-pad
+            local usable=r-l
+            local lines={}
+            -- Put the two main groups first when space is limited.
+            -- Two lines retain the full label and value at small widths.
+            for _,group in ipairs(groups) do
+                if #group.rows>0 then
+                    lines[#lines+1]={group.title}
+                    for _,row in ipairs(group.rows) do
+                        local label,value=row[1],row[2]
+                        if width(label,16)+width(value,16)+8*scale>usable then
+                            lines[#lines+1]={label,false,true}
+                            lines[#lines+1]={false,value}
+                        else lines[#lines+1]=row end
+                    end
                 end
             end
-            local video=(data.media or {}).video
-            if video then
-                local decoder=data.hwdec=='no' and (en and 'Software decode' or 'Программный декодер') or data.hwdec or ''
-                row(join({video.width and video.height and (video.width..'×'..video.height) or '',video.codec or '',decoder}))
+            local title_height=26*scale
+            local available=math.max(0,h-top-2*pad-title_height-right)
+            local overflow=#lines*step>available
+            local footer=overflow and 16*scale or 0
+            local visible=math.max(0,math.floor((available-footer)/step))
+            scroll_max=math.max(0,#lines-visible)
+            scroll=math.min(scroll,scroll_max)
+            local height=2*pad+title_height+math.min(#lines,visible)*step+footer
+            body={x0=x,x1=w-right,y0=top,y1=top+height}
+            style.panel(asstext,body,scale,data.icon_style or 'glass',false,12*scale,true)
+            local y=top+pad
+            text(en and 'Network statistics' or 'Статистика сети',l,y,17,usable,7)
+            y=y+title_height
+            for i=scroll+1,math.min(#lines,scroll+visible) do
+                local label,value,stacked=unpack(lines[i])
+                if label then
+                    local heading=not value and not stacked
+                    text(label,l,y,16,usable-(value and width(value,16)+8*scale or 0),7,heading and accent or nil,heading and 0 or 34)
+                end
+                if value then text(value,r,y,16,usable,9) end
+                y=y+step
             end
-            local dropped=valid(data.dropped)
-            if dropped and dropped>0 then row((en and 'Dropped frames: ' or 'Пропущено кадров: ')..metric(dropped,nil,0)) end
-            local width=math.min(maximum,math.max(225*scale,metrics.width(header,18*scale,font)+56*scale))
-            for i,item in ipairs(rows) do
-                local value=metrics.fit(item,content,17*scale,font)
-                rows[i]=value
-                width=math.max(width,metrics.width(value,17*scale,font)+28*scale)
+            if overflow then
+                text(('%d–%d / %d'):format(scroll+1,math.min(#lines,scroll+visible),#lines),r,y,13,usable,9,accent)
             end
-            width=math.min(maximum,width)
-            local x,y=w-width-14*scale,math.min(80*scale,h*.11)
-            box(x,y,width,(48+#rows*23)*scale,14*scale)
-            icon('speed',x+23*scale,y+22*scale,20)
-            text(header,x+39*scale,y+12*scale,18,width-52*scale)
-            for i,item in ipairs(rows) do text(item,x+14*scale,y+(17+i*23)*scale,17,width-28*scale) end
         end
-        if data.reason=='opening' then
-            local label=en and 'Opening stream…' or 'Открытие потока…'
-            local width=metrics.width(label,15*scale,font)+24*scale
-            local x,y=(w-width)/2,h/2+32*scale
-            box(x,y,width,26*scale,13*scale)
-            text(label,x+12*scale,y+4*scale,15,width-12*scale)
-        elseif data.show_buffer~=false then
-            local download=transfer or read or rate(0)
-            local label=download
-            local width=math.min(w-16*scale,metrics.width(label,15*scale,font)+34*scale)
-            local y=h/2+32*scale
-            local x=(w-width)/2
-            box(x,y,width,26*scale,13*scale)
-            icon('arrow_down_to_line',x+12*scale,y+13*scale,15)
-            text(metrics.fit(label,width-30*scale,15*scale,font),x+23*scale,y+4*scale,15,width-30*scale)
+        local motion=math.min(1,(tonumber(skin.animation_duration) or 100)/100)
+        local animate=data.show_buffer and mp.get_time and mp.add_periodic_timer and motion>0
+        frame={static=asstext.text,w=w,h=h,scale=scale,radius=data.show_buffer and radius,accent=accent,animate=animate,motion=motion}
+        if animate and not timer then timer=mp.add_periodic_timer(1/24,paint)
+        elseif not animate and timer then timer:kill();timer=nil end
+        paint()
+        update_bindings()
+    end
+    if mp.observe_property then
+        mp.observe_property('user-data/uosc/loading-style','native',function()if current then render() end end)
+        for _,property in ipairs({'mouse-pos','user-data/uosc/menu/type','user-data/mpv/console/open'}) do
+            mp.observe_property(property,'native',update_bindings)
         end
-        overlay.res_x=w;overlay.res_y=h;overlay.data=ass.text;overlay:update()
-    end}
+    end
+    return {
+        hide=function()current=nil;hide_frame()end,
+        draw=function(data)current=data;render()end,
+    }
 end
 return M

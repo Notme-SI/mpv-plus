@@ -7,7 +7,7 @@ return function(path)
         os.getenv=function(key)
             if key=='MPV_PLUS_LAMPA_CONTEXT' then return utils.format_json({version=1,source='lampa',entries={{url=media,identity={
                 title='Истребитель демонов',original_title='Kimetsu no Yaiba',kind='tv',anime=true,tmdb_id=85937,
-                season=season,episode=2,mal_id=38000,
+                season=season,episode=2,mal_id=38000,content_type='anime',
             }}}}) end
             return getenv(key)
         end
@@ -16,6 +16,7 @@ return function(path)
         assert(data.tmdb_id==85937 and data.tmdb_season==season and data.tmdb_episode==2,utils.format_json(data))
         assert(data.mal_id==expected,'TMDB season '..season..' selected wrong AniSkip anime: '..tostring(data.mal_id))
         assert(data.episode==2,'Do not shift the episode when the arc has no offset')
+        assert(data.content_type=='anime','Apply type only to its matched playlist URL')
     end
     local ok,err=xpcall(function()
         check(1,38000)
@@ -27,13 +28,14 @@ return function(path)
         local media='https://host/Breaking.Bad.S03E02.mkv?token=fixture'
         os.getenv=function(key)
             if key=='MPV_PLUS_LAMPA_CONTEXT' then return utils.format_json({version=1,source='lampa',entries={{url=media,identity={
-                title='Во все тяжкие',original_title='Breaking Bad',kind='tv',tmdb_id=1396,season=1,episode=2,
+                title='Во все тяжкие',original_title='Breaking Bad',kind='tv',tmdb_id=1396,season=1,episode=2,content_type='series',
             }}}}) end
             return getenv(key)
         end
         mp={get_property=function(k,d)if k=='path' then return media end;return d end}
         local data=dofile(path('extensions/lampa_context.lua')).current('Breaking Bad S01E02')
         assert(data.season==3 and data.episode==2 and data.lampa_check=='conflict-season',utils.format_json(data))
+        assert(not data.content_type,'An identity conflict cannot enable an automatic profile')
         -- Repeated calls reuse only the current identity. Late torrent data,
         -- a changed title and another file must each invalidate that result.
         local native_dofile=dofile
@@ -71,14 +73,17 @@ return function(path)
         os.getenv=function(key)
             if key=='MPV_PLUS_LAMPA_CONTEXT' then return utils.format_json({version=1,source='lampa',entries={{url=anchor,identity={
                 title='Гангстерленд',original_title='MobLand',kind='tv',tmdb_id=247718,season=1,episode=1,episode_title='Пан или пропал',
+                content_type='series',
             }}}}) end
             return getenv(key)
         end
         reader=dofile(path('extensions/lampa_context.lua'))
         local sibling=reader.current('MobLand_S01E02_RHS_4K_[scarfilm].mkv')
         assert(sibling and sibling.tmdb_id==247718 and sibling.title=='Гангстерленд' and sibling.season==1 and sibling.episode==2 and not sibling.episode_title,'Verified sibling keeps its own episode and canonical card identity')
+        assert(not sibling.content_type,'A torrent sibling cannot inherit another URL’s profile')
         local first=reader.current('MobLand_S01E01_RHS_4K_[scarfilm].mkv',anchor)
-        assert(first and first.episode==1 and first.episode_title=='Пан или пропал','Playlist entries resolve independently of the playing entry')
+        assert(first and first.episode==1 and first.episode_title=='Пан или пропал' and first.content_type=='series',
+            'Playlist entries resolve independently of the playing entry')
         for _,bad in ipairs({'OtherShow_S01E02.mkv','MobLand_S02E02.mkv','02.mkv'}) do
             files[2].path=bad;context.path=bad
             assert(not reader.current(bad),'Reject unproven sibling: '..bad)

@@ -320,17 +320,23 @@ return function(script_directory)
         end
     end)
     extend('BufferingIndicator',function(BufferingIndicator)
+        local loading
+        mp.observe_property('user-data/network-buffering/active','bool',function(_,value)
+            loading=value
+            request_render()
+        end)
         function BufferingIndicator:render()
+            if loading then return end
             local ass,s=assdraw.ass_new(),state.scale
             local x,y=display.width/2,display.height/2
             local radius=math.min(19*s,display.width*.08,math.max(12,display.height*.025))
             if radius<=0 then return end
             local visibility=Elements.curtain.opacity>0 and .42 or .95
-            local box={ax=x-radius,ay=y-radius,bx=x+radius,by=y+radius}
             local background=radius*.90
             theme.panel(ass,{ax=x-background,ay=y-background,bx=x+background,by=y+background},visibility,background,false)
-            ass:icon(x,y,radius*1.35,'loader',{color='ffffff',opacity=visibility,rotate=-(mp.get_time()*210)%360})
-            request_render()
+            local motion=math.min(1,options.animation_duration/100)
+            ass:icon(x,y,radius*1.35,'loader',{color='ffffff',opacity=visibility,rotate=motion>0 and -(mp.get_time()*210*motion)%360 or 0})
+            if motion>0 then request_render() end
             return ass
         end
     end)

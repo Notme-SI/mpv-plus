@@ -152,12 +152,9 @@ local function is_buffering(cache_time)
 end
 
 local function show_torrent_load_info(torr, p_pos)
-    local function convert_bytes_to_gb(bytes)
-        return string.format("%.2f", bytes / (1024 ^ 3))
-    end
-
     local function humanize_speed(speed)
-        if not speed or speed == 0 then return "0 bps" end
+        if not speed then return "—" end
+        if speed == 0 then return "0 bps" end
 
         local bps = speed * 8
         local units = { "bps", "kbps", "Mbps", "Gbps", "Tbps" }
@@ -169,20 +166,22 @@ local function show_torrent_load_info(torr, p_pos)
     end
 
     local dcd = mp.get_property_number("demuxer-cache-duration", nil)
-    local current_state_loading
+    local current_state_loading = ""
     if not dcd then
         current_state_loading = "opening"
     elseif dcd < 1.0 then
         current_state_loading = "caching"
     end
 
-    local download_speed = humanize_speed(torr.download_speed or 0)
-
-    local preloaded_gb = convert_bytes_to_gb(torr.loaded_size or 0)
-    local total_gb = convert_bytes_to_gb(torr.capacity or 0)
-
-    local peers_info = string.format("%d / %d · %d", torr.active_peers or 0, torr.total_peers or 0,
-        torr.connected_seeders or 0)
+    local download_speed = humanize_speed(torr.download_speed)
+    local cache = "—"
+    if torr.loaded_size then
+        local loaded = torr.loaded_size / 1048576
+        cache = torr.capacity and string.format("%.2f / %.0f MiB", loaded, torr.capacity / 1048576)
+            or string.format("%.2f MiB", loaded)
+    end
+    local peers_info = string.format("%s / %s · %s", torr.active_peers or "", torr.total_peers or "",
+        torr.connected_seeders or "")
 
     local ext_files = ""
     local filename = torr.file_stats[torr.main_files[p_pos]]
@@ -211,10 +210,10 @@ Loading %s...
 Current state: %s
 Torrent load info:
 Speed: %s
-Cache: %s / %s GB
+Cache: %s
 Peers·Seeders: %s
 
-%s]], filename.filename, current_state_loading, download_speed, preloaded_gb, total_gb, peers_info, ext_files)
+%s]], filename.filename, current_state_loading, download_speed, cache, peers_info, ext_files)
     mp.osd_message(message, timeout)
 end
 

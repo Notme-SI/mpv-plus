@@ -113,6 +113,7 @@ function M.reconcile(independent,card,context)
     end
     result.unresolved_context=nil
     result.episode_title=card.episode_title
+    result.content_type=card.content_type
     result.source='lampa'
     result.lampa_check=(specific or explicit or known_title) and 'confirmed' or 'hint'
     return coordinates(result)
@@ -138,6 +139,9 @@ local function sanitize(value)
         kind=value.kind=='tv' and 'tv' or 'movie',year=number(value.year,1870,2200),
         tmdb_id=number(value.tmdb_id),mal_id=number(value.mal_id),shikimori_id=number(value.shikimori_id),
         season=number(value.season,0,999),episode=number(value.episode,1,9999),anime=value.anime==true,aliases={}}
+    if value.content_type=='anime' or value.content_type=='movie' or value.content_type=='series' then
+        result.content_type=value.content_type
+    end
     if type(value.imdb_id)=='string' and value.imdb_id:match('^tt%d+$') then result.imdb_id=value.imdb_id end
     for i,alias in ipairs(type(value.aliases)=='table' and value.aliases or {}) do
         if i>12 then break end
@@ -249,16 +253,20 @@ function M.current(raw,media)
         for i,value in ipairs(key) do if cached.key[i]~=value then same=false;break end end
         if same then return copy(cached.result) end
     end
-    local matched
+    local matched,exact
     for _,entry in ipairs(read()) do
         if type(entry)=='table' and type(entry.url)=='string' then
-            if url(entry.url)==url(path) then matched=entry;break end
+            if entry.url==path then matched,exact=entry,true;break end
+            if not matched and url(entry.url)==url(path) then matched=entry end
         end
     end
     if not matched then matched=sibling(path,context) end
     if not matched then return end
     local data=sanitize(matched.identity)
     if not data then return end
+    -- Metadata for an equivalent TorrServer URL may use looser matching.
+    -- An automatic enhancement setting belongs only to its own playlist URL.
+    if not exact then data.content_type=nil end
     if data.kind=='movie' then data.season,data.episode=nil,nil end
     data.input=path
     local hint=enrich(copy(data))

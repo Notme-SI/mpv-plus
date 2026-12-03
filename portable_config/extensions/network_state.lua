@@ -24,9 +24,9 @@ function M.stats(value)
         if type(reader)=='table' then readers[#readers+1]={start=tonumber(reader.Start),
             position=tonumber(reader.Reader),finish=tonumber(reader.End)}end
     end
-    return {download_speed=tonumber(data.download_speed),active_peers=tonumber(data.active_peers),
+    return {download_speed=tonumber(data.download_speed),active_peers=tonumber(data.active_peers),total_peers=tonumber(data.total_peers),
         connected_seeders=tonumber(data.connected_seeders),capacity=tonumber(value.Capacity),
-        filled=tonumber(value.FilledSize or value.Filled),readers=readers,piece_length=tonumber(value.PiecesLength)}
+        filled=tonumber(value.FilledSize or value.Filled or data.loaded_size),readers=readers,piece_length=tonumber(value.PiecesLength)}
 end
 local function positive(n)
     n=tonumber(n);return n and n>0 and n<math.huge and n==n and n or nil

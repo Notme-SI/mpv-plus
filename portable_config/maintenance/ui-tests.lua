@@ -71,38 +71,41 @@ return function(path)
         mp={command_native=function()return path('')end,create_osd_overlay=function()return overlay end,
             get_osd_size=function()return w,h end}
         local panel=dofile(path('extensions/buffering_panel.lua')).new({language=function()return 'ru'end})
-        local sample={reason='seeking',seconds=23,profile={seconds=50},progress=100,speed=2*1048576,
+        local sample={reason='seeking',show_buffer=true,seconds=23,profile={seconds=50},progress=100,speed=2*1048576,
             forward_bytes=8*1048576,media=rich,hwdec='no',dropped=0,bitrate=42000000}
         panel.draw(sample)
         assert(not overlay.data:find('46%',1,true) and not overlay.data:find('100%',1,true),'Buffer limit is not a progress target')
-        assert(not overlay.data:find('В буфере ',1,true) and overlay.data:find('Чтение mpv+: 16.8 Мбит/с',1,true))
-        assert(overlay.data:find('Перемотка',1,true) and overlay.data:find('Средний битрейт файла: 42.0 Мбит/с',1,true))
-        assert(overlay.data:find('Программный декодер',1,true) and not overlay.data:find('AAC',1,true))
+        assert(overlay.data:find('16.8 Мбит/с',1,true) and overlay.data:find('Буфер 8.0 МБ',1,true))
+        assert(overlay.data:find('\\1a&HAD&\\p4}',1,true) and not overlay.data:find('42.0 Мбит/с',1,true))
+        assert(not overlay.data:find('Программный декодер',1,true) and not overlay.data:find('AAC',1,true))
         sample.torrent=true;sample.stat={download_speed=1025000,buffer={seconds=23,target=50}}
         panel.draw(sample)
-        assert(overlay.data:find('Загрузка торрента: 8.2 Мбит/с',1,true),'Torrent speed is separate from player throughput')
-        assert(overlay.data:match('}8%.2 Мбит/с%s*$') and not overlay.data:find('TorrServer',1,true),
-            'The compact pill shows only torrent speed even with a nonempty buffer')
-        assert(overlay.data:find(dofile(path('extensions/lucide_glyphs.lua')).arrow_down_to_line,1,true),'The compact pill uses Lucide arrow-down-to-line')
+        assert(overlay.data:find('8.2 Мбит/с',1,true) and not overlay.data:find('16.8 Мбит/с',1,true),
+            'Torrent speed takes priority over player throughput')
         sample.seconds=0;sample.forward_bytes=0
         sample.stat.buffer={seconds=90,target=94};sample.stat.filled=100*1048576;sample.stat.capacity=100*1048576
         panel.draw(sample)
-        assert(overlay.data:find('Буфер плеера: 0 МБ',1,true) and overlay.data:find('100 / 100 МБ',1,true),
-            'A full server cache must not masquerade as playable mpv buffer')
-        assert(not overlay.data:find('В буфере ',1,true) and overlay.data:match('}8%.2 Мбит/с%s*$'),
-            'The compact pill shows only the measured speed while the player buffer is empty')
-        assert(not overlay.data:find('\\1c&HD0D0D0',1,true),'All statistics text uses the same foreground')
+        assert(overlay.data:find('Буфер 100.00 / 100 МБ',1,true),
+            'A measured server cache is visible while player cache is empty')
         sample.seconds=22.9;panel.draw(sample)
-        assert(not overlay.data:find('В буфере ',1,true) and overlay.data:match('}8%.2 Мбит/с%s*$'),'Seconds never enter the loading speed pill')
+        assert(not overlay.data:find('22.9 с',1,true),'Server cache takes priority over player estimate')
         sample.torrent=false;sample.stat=nil
 
         for _,size in ipairs({{640,360},{1920,1080},{3840,2160}})do
             w,h=size[1],size[2];panel.draw(sample)
             assert(overlay.res_x==w and overlay.res_y==h and not overlay.data:find('nan',1,true),'Scale to the actual OSD')
         end
-        sample.seconds=nil;sample.speed=nil;sample.show_statistics=false;panel.draw(sample)
-        assert(overlay.data:match('}0%.0 Мбит/с%s*$'),'Missing measurements show the default speed')
-        sample.show_buffer=false;panel.draw(sample);assert(overlay.data=='','Disabled overlays leave no stale ASS')
+        sample.seconds=nil;sample.speed=nil;sample.forward_bytes=nil;sample.reason='opening';panel.draw(sample)
+        assert(overlay.data:find('\\1a&HAD&\\p4}',1,true) and not overlay.data:find('Буфер ',1,true) and not overlay.data:find('Мбит/с',1,true),
+            'Missing measurements do not show zero speed or an empty buffer')
+        sample.torrent=true;sample.stat={download_speed=0,filled=0,capacity=50*1048576,connected_seeders=0}
+        panel.draw(sample)
+        assert(overlay.data:find('0.0 Мбит/с',1,true) and overlay.data:find('Буфер 0.00 / 50 МБ',1,true),
+            'Measured zero speed and cache must be shown')
+        sample.show_statistics=true;panel.draw(sample)
+        assert(overlay.data:find('Статистика сети',1,true) and overlay.data:find('0%',1,true)
+            and overlay.data:find('Раздают',1,true),'The full panel keeps measured zero details')
+        panel.hide();assert(overlay.data=='','A hidden overlay leaves no stale ASS')
     end,debug.traceback)
     mp=native_mp;assert(ok_render,render_error)
     local logos=dofile(path('extensions/title_artwork.lua'))

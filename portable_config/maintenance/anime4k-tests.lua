@@ -60,7 +60,7 @@ return function(path)
             dofile(path('scripts/upscale.lua'))
             assert(writes == 0 and #props['glsl-shaders'] == 1,'Default off never clears personal shaders')
             bindings.menu()
-            assert(menu.type == 'upscale' and #menu.items == 3 and #menu.items[2].items == 4 and menu.items[1].active,'Normal menu entry is reachable')
+            assert(menu.type == 'upscale' and #menu.items == 4 and #menu.items[3].items == 4 and menu.items[1].active,'Automatic mode is available by default')
             for _,quality in ipairs({'fast','hq'}) do
                 messages.quality(quality)
                 for index,mode in ipairs({'A','B','C'}) do
@@ -68,7 +68,8 @@ return function(path)
                     local list = props['glsl-shaders']
                     assert(list[1] == 'personal/colour.glsl' and #list == (mode == 'C' and 6 or 7),'Mode switches preserve personal shaders without accumulating old chains')
                     assert(props['user-data/anime4k'].mode == mode and props['user-data/anime4k'].quality == quality)
-                    assert(state:find('mode='..mode,1,true) and state:find('quality='..quality,1,true),'Persist both selections')
+                    assert(state:find('mode='..mode,1,true) and state:find('quality='..quality,1,true)
+                        and state:find('card_profiles=no',1,true),'Persist manual selection separately from automatic mode')
                     local variant = quality == 'hq' and '_VL.glsl' or '_M.glsl'
                     assert(list[3]:find(variant,1,true),'Use the selected CNN size')
                 end
