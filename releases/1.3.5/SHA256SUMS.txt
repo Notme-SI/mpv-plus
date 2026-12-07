@@ -1,0 +1,2 @@
+10e38fa2907a702dae2990d11b5fef3ccee56dd305411fa6cfa302cf7821afcd  mpv+-1.3.5-Setup.exe
+f0880afe9fd1c2f90f2afb3066e93e196d069b451ebd79e85e35b49a0a85c136  mpv+-1.3.5.zip

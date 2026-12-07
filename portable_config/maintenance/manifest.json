@@ -157,7 +157,7 @@
       "releaseTag": "2026-12-07-afd386480c"
     }
   ],
-  "buildVersion": "1.3.4",
+  "buildVersion": "1.3.5",
   "extensionLayout": 2,
   "localFiles": {
     "extensions/lampa_context.lua": "6d740ca47eb30fa5233225d8fd4bd34ef3a9abbd3671e453dbe60894390f4af0",
@@ -195,7 +195,7 @@
     "maintenance/compatibility.lua": "ee799200a81f6bcf82fb1e93323bc6ee1bb23ad9ac8fcce0ec97a82cb4cd7853",
     "maintenance/theintrodb-api-tests.lua": "30372ee0466517ebc6f50a6998b7d5097494cfa3707ffd42004b53c4ed5238b1",
     "scripts/component_updates.lua": "d6cfd587a35628b9834dfe18fe48a2397e3b9481ff4395c2bcfd61dc2d0987a5",
-    "scripts/player_maintenance.lua": "718d5398a3c5723f527022be984e7570819648dd917777c3f396f616b6abafcd",
+    "scripts/player_maintenance.lua": "2bb0cd5865e68bcee800b41c3ca4e3d73ce95dddc56df9f7ed07a847bf4db947",
     "scripts/lampa_progress.lua": "0996a615d97947bb266dab0490c22feebb24cceb15a4b36f96c80bee725fb98b",
     "maintenance/update-runtime-tests.lua": "9b7cfdc11ef65c28ad07e701bdf428181906d68248f26fd7b088330016d96175",
     "maintenance/Update-Components.ps1": "92c50e7c8824e09f3f6000118e418927360528cfd84c5c612073fdf902c83cd4",
