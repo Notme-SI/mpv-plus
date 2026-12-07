@@ -10,7 +10,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--base', type=Path, required=True, help='Clean mpv+ release ZIP (legacy MPV ZIP is also supported)')
-parser.add_argument('--runtime-dir', type=Path, help='Already prepared mpv+.exe and ffmpeg.exe; hashes must match the source manifest')
+parser.add_argument('--runtime-dir', type=Path, help='Prepared mpv, FFmpeg and GuessIt under their package paths; hashes must match the manifest')
 args = parser.parse_args()
 base = args.base.resolve()
 checksums = (ROOT / 'releases/1.0.3/SHA256SUMS.txt').read_text().splitlines()
@@ -44,9 +44,9 @@ for name in tracked:
 # The fixed base supplies fonts and data. New releases may pin newer player
 # binaries: never ship those old binaries under a manifest describing new ones.
 components = json.loads(files['portable_config/maintenance/manifest.json'])
-runtime_entries = [entry for entry in components['entries'] if entry['kind'] in {'mpv', 'ffmpeg'}]
+runtime_entries = [entry for entry in components['entries'] if entry['kind'] in {'mpv', 'ffmpeg', 'guessit'}]
 for entry in runtime_entries:
-    name = entry['path']
+    name = ('portable_config/' if entry['scope'] == 'config' else '') + entry['path']
     expected_hash = entry['installedHash'].lower()
     if args.runtime_dir:
         content = (args.runtime_dir / name).read_bytes()
@@ -76,16 +76,18 @@ for entry in runtime_entries:
                 archive_path.write_bytes(response.read())
         if hashlib.sha256(archive_path.read_bytes()).hexdigest() != digest[7:]:
             raise SystemExit('Runtime archive checksum mismatch')
-        seven = cache / '7zr.exe'
-        seven.write_bytes(files['7z/7zr.exe'])
-        unpack = cache / 'extracted'
-        unpack.mkdir(exist_ok=True)
-        subprocess.run([str(seven), 'x', '-y', '-o'+str(unpack), str(archive_path)], check=True, stdout=subprocess.DEVNULL)
-        upstream_name = 'mpv.exe' if entry['kind'] == 'mpv' else 'ffmpeg.exe'
-        candidates = list(unpack.rglob(upstream_name))
-        if len(candidates) != 1:
-            raise SystemExit('Unexpected runtime archive structure')
-        binary = candidates[0]
+        binary = archive_path
+        if entry['kind'] != 'guessit':
+            seven = cache / '7zr.exe'
+            seven.write_bytes(files['7z/7zr.exe'])
+            unpack = cache / 'extracted'
+            unpack.mkdir(exist_ok=True)
+            subprocess.run([str(seven), 'x', '-y', '-o'+str(unpack), str(archive_path)], check=True, stdout=subprocess.DEVNULL)
+            upstream_name = 'mpv.exe' if entry['kind'] == 'mpv' else 'ffmpeg.exe'
+            candidates = list(unpack.rglob(upstream_name))
+            if len(candidates) != 1:
+                raise SystemExit('Unexpected runtime archive structure')
+            binary = candidates[0]
         upstream_hash = entry.get('upstreamHash', entry['installedHash']).lower()
         if hashlib.sha256(binary.read_bytes()).hexdigest() != upstream_hash:
             raise SystemExit('Runtime binary checksum mismatch before branding')

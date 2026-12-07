@@ -32,7 +32,7 @@ return function(path)
         assert(overlay.visible and props['user-data/network-buffering'].reason=='opening','An active opening enables both configured overlays')
         assert(overlay.data:find('Статистика сети',1,true) and overlay.data:find('\\1a&HAD&\\p4}',1,true)
             and not overlay.data:find('Мбит/с',1,true) and not overlay.data:find('Буфер ',1,true),
-            'Opening shows the ring and statistics title before the first known torrent measurements')
+            'Opening preserves the measured video reserve for TorrServer')
         props['cache-speed']=1048576
         hooks.on_load();emit('file-loaded')
         assert(props['file-local-options/demuxer-max-bytes']==128*1048576 and props['file-local-options/demuxer-max-back-bytes']==128*1048576,'Auto distinguishes TorrServer and retains back buffer')

@@ -117,7 +117,10 @@ function M.menu(data)
             for _,item in ipairs(node.items) do
                 local binding=(type(item.value)=='table' and item.value[1]=='script-binding' and item.value[2])
                     or (type(item.value)=='string' and item.value:match('^script%-binding%s+(.+)$'))
-                if (kind~='menu' and kind~='theintrodb') or not removed[binding] then copy.items[#copy.items+1]=walk(item,false) end
+                local history=kind=='menu' and binding=='continue_watching/menu'
+                if not history and ((kind~='menu' and kind~='theintrodb') or not removed[binding]) then
+                    copy.items[#copy.items+1]=walk(item,false)
+                end
             end
         end
         return copy
@@ -137,10 +140,6 @@ function M.menu(data)
                 if has(item,'picture_controls/menu') then position=i+1;break end
             end
             table.insert(result.items,position,{title=M.text('Улучшение изображения'),value={'script-binding','upscale/menu'}})
-        end
-        if not has(result,'continue_watching/menu') then
-            table.insert(result.items,1,{title=M.text('Продолжить просмотр'),icon='history',
-                value={'script-binding','continue_watching/menu'}})
         end
         if not has(result,'subtitle_memory/menu') then
             local target

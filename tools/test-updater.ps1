@@ -34,6 +34,12 @@ $catalog=@{format=1;generated=$fixed.ToString('o');releases=@{'tomasklaen/uosc'=
 })}}} | ConvertTo-Json -Depth 7
 $selected=Select-ComponentAsset (Read-ComponentCatalog $catalog $fixed) $binary
 Assert ($selected.asset.digest -ceq $digest -and $selected.releaseTag -ceq '5.13.0') 'Use the exact published digest and stable tag'
+$newMPV=@{kind='mpv';version='2026-12-07-afd386480c';releaseTag='2026-12-07-afd386480c'}
+$newFFmpeg=@{kind='ffmpeg';version='ffmpeg-x86_64-git-8f9c58449.7z';releaseTag='2026-12-07-afd386480c'}
+Assert (!(Test-ComponentUpdate $newMPV '2026-12-06-2a106158fb' '2026-12-06-2a106158fb')) 'An older catalog must not offer an mpv downgrade'
+Assert (!(Test-ComponentUpdate $newFFmpeg 'ffmpeg-x86_64-git-8538c6528.7z' '2026-12-06-2a106158fb')) 'Compare FFmpeg by winbuild tag even though its displayed version is the asset name'
+Assert (Test-ComponentUpdate $newMPV '2026-12-08-123456789a' '2026-12-08-123456789a') 'Keep offering later binaries'
+Assert (!(Test-ComponentUpdate @{kind='guessit';version='v4.5.5'} 'v4.4.0' 'v4.4.0')) 'An older stable GuessIt must not be offered'
 $caught=$false
 try { Read-ComponentCatalog $catalog ($fixed.AddDays(3)) | Out-Null } catch { $caught=$_.Exception.Message -like 'Каталог компонентов устарел*' }
 Assert $caught 'An expired catalog must not report installed components up to date'

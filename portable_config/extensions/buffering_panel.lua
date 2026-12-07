@@ -61,11 +61,19 @@ local function readings(data,en)
         end
         if filled and capacity and capacity>0 then cache_progress=('%.0f%%'):format(math.min(100,filled/capacity*100)) end
     else
+        if transfer==0 then transfer=nil end
+        if player_buffer==0 then player_buffer=nil end
+        if seconds==0 then reserve=nil end
         cache=format(player_buffer,'%.1f '..megabyte) or reserve
         cache_progress=player_progress
     end
     local download=format(transfer,'%.1f '..speed)
     if not data.show_statistics then return download,cache end
+    -- HTTP exposes placeholder zero counters before the first network read.
+    -- A decoder name or frame counter alone does not describe that transfer.
+    if not data.torrent and not ((transfer or 0)>0 or (player_buffer or 0)>0
+        or (number(data.back_bytes) or 0)>0 or (seconds or 0)>0
+        or progress and progress>0 and progress<100) then return download,cache end
 
     local groups={}
     local rows
@@ -119,7 +127,10 @@ local function readings(data,en)
     row(en and 'Decoder' or 'Декодер',decoder=='no' and (en and 'Software' or 'Программный') or decoder)
     row(en and 'Dropped frames' or 'Пропущено кадров',format(number(data.dropped),'%d'))
     row(en and 'Audio / video offset' or 'Сдвиг звука',format(number(data.avsync,true),'%.3f '..second))
-    return download,cache,groups
+    for _,section in ipairs(groups) do
+        if #section.rows>0 then return download,cache,groups end
+    end
+    return download,cache
 end
 
 local function ring(ass,x,y,radius,thickness,color,opacity,start,sweep)
@@ -208,16 +219,17 @@ function M.new(ui)
         end
 
         local download,cache,groups=readings(data,en)
+        if not (data.show_buffer or groups) then hide_frame();return end
         local radius=math.min(22*scale,h*.12)
         local buffer=cache and ((en and 'Buffer ' or 'Буфер ')..cache)
         local right,top=math.min(16*scale,w*.04),math.min(46*scale,h*.1)
         local maximum=math.min(292*scale,w-2*right)
-        if data.show_buffer and data.show_statistics then
+        if data.show_buffer and groups then
             local occupied=math.max(radius,width(download,21)/2,width(buffer,16)/2)
             maximum=math.min(maximum,math.max(w*.30,w/2-right-occupied-8*scale))
         end
         local x=w-right-maximum
-        local center_limit=data.show_statistics and math.max(0,2*(x-w/2-5*scale)) or w-24*scale
+        local center_limit=groups and math.max(0,2*(x-w/2-5*scale)) or w-24*scale
         if data.show_buffer then
             ring(asstext,w/2,h/2,radius+1.5*scale,6*scale,'000000',.45,0,2*math.pi)
             ring(asstext,w/2,h/2,radius,3*scale,foreground,.32,0,2*math.pi)

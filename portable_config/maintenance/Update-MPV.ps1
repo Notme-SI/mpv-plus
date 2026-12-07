@@ -117,6 +117,23 @@ function Test-PlayerProcess([string]$ProcessPath,[string]$Executable) {
     if(!$ProcessPath -or !$Executable) { return $false }
     return [string]::Equals([IO.Path]::GetFullPath($ProcessPath),[IO.Path]::GetFullPath($Executable),[StringComparison]::OrdinalIgnoreCase)
 }
+function Test-ComponentUpdate($Entry,[string]$RemoteVersion,[string]$ReleaseTag) {
+    if($RemoteVersion -eq $Entry.version) { return $false }
+    if($Entry.kind -in @('mpv','ffmpeg')) {
+        # A freshly built package may be ahead of the published catalog.
+        if($Entry.releaseTag -match '^\d{4}-\d{2}-\d{2}-[a-f0-9]+$' -and
+            $ReleaseTag -match '^\d{4}-\d{2}-\d{2}-[a-f0-9]+$' -and
+            [String]::CompareOrdinal($ReleaseTag.Substring(0,10),$Entry.releaseTag.Substring(0,10)) -lt 0) {
+            return $false
+        }
+    } elseif($Entry.kind -in @('uosc','guessit')) {
+        $installed=$null
+        $remote=$null
+        if([Version]::TryParse(([string]$Entry.version).TrimStart('v'),[ref]$installed) -and
+            [Version]::TryParse($RemoteVersion.TrimStart('v'),[ref]$remote)) { return $remote -gt $installed }
+    }
+    return $true
+}
 function Assert-PlayerClosed([string]$Executable) {
     # Other installations and the small mpv.exe forwarding launcher do not lock
     # this executable. The staged smoke-test player is a different path as well.
@@ -177,7 +194,7 @@ foreach($entry in $manifest.entries) {
                 if(!(Test-Path -LiteralPath $path) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $file.Value) { $modified=$true; break }
             }
         }
-        $changed=$remoteVersion -ne $entry.version
+        $changed=Test-ComponentUpdate $entry $remoteVersion $releaseTag
         $status=if($modified) {'Локально изменён - сохранён'} elseif($changed) {'Есть обновление'} else {'Актуально'}
         [void]$reports.Add([pscustomobject]@{Компонент=$entry.name; Состояние=$status})
         if($modified) { $locallyModified++; continue }

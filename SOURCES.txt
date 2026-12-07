@@ -35,8 +35,8 @@ tools/LampaLauncher.cs. Он передаёт аргументы основно�
 Сборка mpv и FFmpeg:
 https://github.com/zhongfly/mpv-winbuild
 https://github.com/zhongfly/mpv-winbuild-cmake
-https://github.com/mpv-player/mpv/tree/8bc468896e
-https://github.com/FFmpeg/FFmpeg/tree/cc583787b
+https://github.com/mpv-player/mpv/tree/afd386480c
+https://github.com/FFmpeg/FFmpeg/tree/8f9c58449
 7-Zip: https://github.com/ip7z/7zip
 
 Базы названий аниме:
@@ -53,13 +53,13 @@ autochapters: https://github.com/po5/mpv-auto-chapters
 Git blob: https://api.github.com/repos/po5/mpv-auto-chapters/git/blobs/3fafabb55cb0168f711acfd6aa5da42fc6e34d8a
 
 thumbfast: https://github.com/po5/thumbfast
-Git blob: https://api.github.com/repos/po5/thumbfast/git/blobs/6f71902500a8e9e776f48e17f745af85b4196170
+Git blob: https://api.github.com/repos/po5/thumbfast/git/blobs/6f89edf2072ca8702f2a37d08562dab192872260
 
 sub-select: https://github.com/CogentRedTester/mpv-sub-select
 Git blob: https://api.github.com/repos/CogentRedTester/mpv-sub-select/git/blobs/7a2a417f962f181a088b1a61649be5b115da18f9
 
 TheIntroDB: https://github.com/TheIntroDB/mpv-script
-Git blob: https://api.github.com/repos/TheIntroDB/mpv-script/git/blobs/d9567e07cf144c47d6eb56007fa01baa13acfad4
+Git blob: https://api.github.com/repos/TheIntroDB/mpv-script/git/blobs/92d5a3c04d9c24cee9937a7279af42c37b49bc86
 
 TorrServer: https://github.com/pursvir/mpv-torrserver-loader
 Git blob: https://api.github.com/repos/pursvir/mpv-torrserver-loader/git/blobs/405de1ff7528147a768c86f92e88fd38b48fa204
@@ -68,13 +68,13 @@ uosc: https://github.com/tomasklaen/uosc
 Версия: 5.13.0
 
 GuessIt: https://github.com/guessit-io/guessit
-Версия: v4.4.0
+Версия: v4.5.5
 
 mpv: https://github.com/zhongfly/mpv-winbuild
-Версия: 2026-11-08-8bc468896e
+Версия: 2026-12-07-afd386480c
 
 FFmpeg: https://github.com/zhongfly/mpv-winbuild
-Версия: ffmpeg-x86_64-git-cc583787b.7z
+Версия: ffmpeg-x86_64-git-8f9c58449.7z
 
 Readable titles: TMDB API (https://www.themoviedb.org/).
 This product uses the TMDB API but is not endorsed or certified by TMDB.
@@ -95,5 +95,5 @@ Archive SHA-256: 139cd282086457c5adc79caf7b75b8b825091d71c9b54958c18745fea62d7ed
 
 RTX Video Super Resolution uses the native d3d11vpp filter in the pinned mpv binary.
 No NVIDIA SDK, external model or proprietary runtime is bundled.
-Filter source: https://github.com/mpv-player/mpv/blob/8bc468896e/video/filter/vf_d3d11vpp.c
+Filter source: https://github.com/mpv-player/mpv/blob/afd386480c/video/filter/vf_d3d11vpp.c
 Driver processing: https://developer.nvidia.com/rtx-video-sdk

@@ -31,8 +31,8 @@
       "repo": "po5/thumbfast",
       "remotePath": "thumbfast.lua",
       "path": "vendor/thumbfast.lua",
-      "version": "6f71902500a8e9e776f48e17f745af85b4196170",
-      "installedHash": "a3d08e71eae8b892f6cd39f9593ea219768e709312d176bca883841b156448bf"
+      "version": "6f89edf2072ca8702f2a37d08562dab192872260",
+      "installedHash": "6f695a6ca40e0e34be11f67d64f184be34aebd104747420b84bd6e0af7464212"
     },
     {
       "name": "sub-select",
@@ -51,8 +51,8 @@
       "repo": "TheIntroDB/mpv-script",
       "remotePath": "scripts/theintrodb.lua",
       "path": "scripts/theintrodb.lua",
-      "version": "d9567e07cf144c47d6eb56007fa01baa13acfad4",
-      "installedHash": "ab1da9d3f1082d6e3413ff1f1fe544af06b95f8543ba58e8dc48dc8f298a46db",
+      "version": "92d5a3c04d9c24cee9937a7279af42c37b49bc86",
+      "installedHash": "25cdd16fe7ee1733e894b96e5446030ea1d5aa2b8bdb76017ff8c938acc4b4ec",
       "patchFile": "patches/TheIntroDB.json"
     },
     {
@@ -130,8 +130,8 @@
       "repo": "guessit-io/guessit",
       "assetPattern": "^guessit-windows\\.exe$",
       "path": "scripts/autochapters/bin/guessit.exe",
-      "version": "v4.4.0",
-      "installedHash": "69b8a8c15c356f2b7179c0328349859c752271b04e1a9bac75abd57a5489d797"
+      "version": "v4.5.5",
+      "installedHash": "9e042526a46bc626bc9d13294d778407568f9891c26f1d33b8a0e8233b9fbe5d"
     },
     {
       "name": "mpv",
@@ -140,10 +140,10 @@
       "repo": "zhongfly/mpv-winbuild",
       "assetPattern": "^mpv-x86_64-\\d{8}-git-[a-f0-9]+\\.7z$",
       "path": "mpv+.exe",
-      "version": "2026-11-08-8bc468896e",
-      "installedHash": "89CEF2339B227F7B8A456753A714A60E30CD7B4D37B69757A401664577E28C37",
-      "upstreamHash": "14E71E461A58B1983105211FF971A2C586555AA81DC152D4B7A43CAC5F95DE6A",
-      "releaseTag": "2026-11-08-8bc468896e"
+      "version": "2026-12-07-afd386480c",
+      "installedHash": "efce452270cd31e56890142af9af6c5c356fa4f47818e28de1f1f983f4608d9b",
+      "upstreamHash": "D51D8221A42D7B053FB23D6C6D08EE68C362CD2C9D9DE966D38AC9DC34A1C6A5",
+      "releaseTag": "2026-12-07-afd386480c"
     },
     {
       "name": "FFmpeg",
@@ -152,15 +152,15 @@
       "repo": "zhongfly/mpv-winbuild",
       "assetPattern": "^ffmpeg-x86_64-git-[a-f0-9]+\\.7z$",
       "path": "ffmpeg.exe",
-      "version": "ffmpeg-x86_64-git-cc583787b.7z",
-      "installedHash": "9EA3234CFFE0F54DB5B4330CE75873DAD9E60424C44A169F019034AC53E3B9FF",
-      "releaseTag": "2026-11-08-8bc468896e"
+      "version": "ffmpeg-x86_64-git-8f9c58449.7z",
+      "installedHash": "8cee6de4e91adf964587bcdba5a6dab2ee2007b93a900fc776161c566ac4ee5b",
+      "releaseTag": "2026-12-07-afd386480c"
     }
   ],
   "buildVersion": "1.3.4",
   "extensionLayout": 2,
   "localFiles": {
-    "extensions/lampa_context.lua": "70ea9435dfe5e4ff30c874f60c0bf750d84fff798d7eef1761b27ea258476973",
+    "extensions/lampa_context.lua": "6d740ca47eb30fa5233225d8fd4bd34ef3a9abbd3671e453dbe60894390f4af0",
     "extensions/lampa_progress_message.lua": "e6b0be10220d1e273039c7690f1031db2fb83a8d44ef0c25ce581c2fa9dc5846",
     "extensions/skip_segments.lua": "cfac0f62a69f485ee740e7990ba1407150e03aedb594112c64bf87a694ee2a0d",
     "extensions/uosc_theme.lua": "10c4b1baa3e8151d6227dff107646b726d53d6ac8ad38cfafa33e35079d98d69",
@@ -172,11 +172,11 @@
     "extensions/media_source.lua": "ac0b2dbaaead8d8351359892f57886e65bb8a7e7cfbea3012808c33005307c67",
     "scripts/window-state.lua": "88ee076056f523cbfe3f5718415ba159b00e4453e0ad70fb2ca4ef9a596f930a",
     "scripts/readable_titles.lua": "5674e35cb571df82e9877e67e8709fc403bd5f2048e0f97dd16f2c1169e7c48d",
-    "scripts/skip_prompt.lua": "ae7a0f8bd091e2ec73979bbafc3c39d3cedb701f45f98ebb0dd3d2a33c059891",
-    "extensions/buffering_panel.lua": "a43a97a0b62c1f35e29af97cc33865ba845c596d0ef9bf8017caaf63c1f0fddb",
+    "scripts/skip_prompt.lua": "bc99f169f9cda2c403a0d7b5a02b694a05b2816cfdba4991ce949c0caaf3001e",
+    "extensions/buffering_panel.lua": "9847e4252bcf334373df79f7926c910e369326ea5fb191d2c70db9abf1088a88",
     "extensions/network_seek.lua": "923136ce85cc679394369d3e6da4ce0d212d92958f67000b03d9db6de46a7424",
     "extensions/network_state.lua": "fd517261f8241f12b9226586296b4877ba562a1c910661f1210de75ba5544a02",
-    "extensions/ui_locale.lua": "862f3a3331cb9130e66994d643a96d928a99672fb9a981d7cb24c65fcff50074",
+    "extensions/ui_locale.lua": "f5bb200c8053cf23d876995e7eb0bbccae0de319dcf45e55b0101996796676a9",
     "extensions/interface-translations.json": "5ca8ed9c4f27825cd5aa9ea1a78123aa3d6f7a38fbfadd3abee8dd4a1cc8b604",
     "scripts/network_playback.lua": "2529e1cc75d58df4fe6603259ee69e5425036d16886b9cbcdca3cb9fb740f8f1",
     "scripts/player_ui.lua": "9341091b1b005e19c5f71033ca7524f1cf8272803536ccd35d8439fc83caa3b5",
@@ -191,7 +191,7 @@
     "maintenance/anime-online-tests.lua": "968336fe7a0729fa7b955595cd6569cc9b94e694c11670a15478d2aac592e7b9",
     "maintenance/anime-online-runtime-tests.lua": "ead1af5c1604bff41b239a761953e0b49f0f07e523bdab5cbc071deb932790fd",
     "maintenance/maintenance-menu-tests.lua": "4c2d432b66eb36b9f72ef8c5c962b44954db8da021e29cf5b9fb84d79306c50f",
-    "maintenance/Update-MPV.ps1": "0a86345e7c8e1d4d3364bb507bd0f89fcfcc90b837f4b1a398416bfc0fbc6981",
+    "maintenance/Update-MPV.ps1": "9965d6a850dc1a1da5ad11ec59a3305f60a29a4b494364975f97074dfaa03056",
     "maintenance/compatibility.lua": "ee799200a81f6bcf82fb1e93323bc6ee1bb23ad9ac8fcce0ec97a82cb4cd7853",
     "maintenance/theintrodb-api-tests.lua": "30372ee0466517ebc6f50a6998b7d5097494cfa3707ffd42004b53c4ed5238b1",
     "scripts/component_updates.lua": "d6cfd587a35628b9834dfe18fe48a2397e3b9481ff4395c2bcfd61dc2d0987a5",
@@ -204,7 +204,7 @@
     "fonts/lucide.ttf": "0ff17e4ce16364d2dae72689336262960e7d5067cfcdb07ca283465a2a34af48",
     "maintenance/controls-live-tests.lua": "a5229c5dff19f736af8212e45c3c011f292930c1e9a680e03ada31717d3db985",
     "maintenance/controls-visibility-tests.lua": "2859096582985514610dedccf7e76eba92c3bb14e1b05c8b3dae3dd7512fab74",
-    "maintenance/network-runtime-tests.lua": "f29cbe34658f66697948f500d3d22c90bdddc461fe7a222c110097b21e7e5098",
+    "maintenance/network-runtime-tests.lua": "8d3e1bc631c97bdce6fe48df5cae56b182aab1ecbbe23023d9632174425f7872",
     "maintenance/ui-tests.lua": "81cb74c018eeed6c4b5831e33dab3c424a9850496aaacfbe9eac0d693c07228a",
     "extensions/media_info.lua": "6305b3be8eef226257d94becc45cef5125da0adc71d0e5a855750ec461e988c1",
     "scripts/file_fps.lua": "c9290e83cdfdfd191acf2748e2ba265aa6c4c1b6e29afc7bbc5b27aecb28583c",
@@ -228,7 +228,7 @@
     "maintenance/rtx-vsr-tests.lua": "c533141bc11eb4cb4849e97f812ca2eaaa61b3cec22b5b9d7ec7f52e73ba03b9",
     "maintenance/keyboard-seek-tests.lua": "121128a3ce829634e0c796fe68130cc2a70faec672abb78246e6f864757c2022",
     "scripts/keyboard_seek.lua": "478e85cb004b1ed3bd1ffdff12b98102f53f6c2358d6535542d2f8d0e163e8ed",
-    "scripts/continue_watching.lua": "e45ae507994d676dcc52e5433a10d7f191896e4fce4f206230d61b58c4cecf0a",
+    "scripts/continue_watching.lua": "5dcc2611e2569625b4479f0e507dfe07c1f58f6a7f2831a3a4754b5458d053c1",
     "scripts/uosc/main.lua": "f162a954879abb0350e075168626f33ee0fc31efa0f83b88a5bd7864657e7fbf"
   }
 }

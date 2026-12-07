@@ -17,9 +17,15 @@ return function(path)
     local command={'script-binding','picture_controls/menu'}
     local menu={type='menu',items={{title='Изображение',value=command},{title='TorrServer',value='noop'}}}
     local updated=ui.menu(menu)
-    assert(updated.items[1].title=='Continue watching' and updated.items[1].value[2]=='continue_watching/menu')
-    assert(updated.items[2].title=='Picture')
-    assert(menu.items[1].title=='Изображение' and updated.items[2].value==command,'Menu copy preserves commands')
+    assert(updated.items[1].title=='Picture')
+    assert(menu.items[1].title=='Изображение' and updated.items[1].value==command,'Menu copy preserves commands')
+    local legacy={type='menu',items={{title='Saved positions',value='script-binding continue_watching/menu'},
+        {title='Personal',items={{title='Continue watching',value={'script-binding','continue_watching/menu'}},
+            {title='Custom command',value='noop'}}}}}
+    local migrated=ui.menu(legacy)
+    assert(migrated.items[1].title=='Personal' and #migrated.items[1].items==1
+        and migrated.items[1].items[1].value=='noop' and #legacy.items[2].items==2,
+        'Hide the history binding without rewriting the personal menu')
     assert(#ui.menu(updated).items==#updated.items,'Old menu migration must be idempotent')
     assert(#menu.items==2,'Personal menu source must not be mutated')
     assert(ui.menu({type='network-playback',items={{title='Запас видео'}}}).items[1].title=='Buffered video')
@@ -38,9 +44,9 @@ return function(path)
         {title='Найденные фрагменты',value={'script-binding','theintrodb/theintrodb-toggle-ui'}},
         {title='Ручной поиск',value={'script-binding','autochapters/search'}}}}}}
     local clean=ui.menu(old)
-    assert(clean.items[2].items==nil and #old.items[1].items==5,'Flatten the old submenu without rewriting personal settings')
-    assert(clean.items[2].value[2]=='theintrodb/theintrodb-toggle-ui','Open skip settings directly')
-    assert(ui.menu(clean).items[2].items==nil,'Menu migration is idempotent')
+    assert(clean.items[1].items==nil and #old.items[1].items==5,'Flatten the old submenu without rewriting personal settings')
+    assert(clean.items[1].value[2]=='theintrodb/theintrodb-toggle-ui','Open skip settings directly')
+    assert(ui.menu(clean).items[1].items==nil,'Menu migration is idempotent')
     local skip=ui.menu({type='theintrodb',items={{title='Auto'},{title='Manual',value={'script-binding','autochapters/search'}}}})
     assert(#skip.items==1,'Remove manual search from cached skip menus too')
     ui.language=language

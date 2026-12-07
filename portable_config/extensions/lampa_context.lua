@@ -172,6 +172,21 @@ local function sanitize(value)
     end
     return result
 end
+-- Resume commands are narrower than display metadata. Follow only a unique
+-- entry for the exact online series URL, without TorrServer URL equivalence.
+function M.resume_entry(path)
+    if not path:match('^https?://') or source.stream(path) then return end
+    local matched
+    for _,entry in ipairs(read()) do
+        if type(entry)=='table' and entry.url==path then
+            if matched then return end
+            matched=entry
+        end
+    end
+    local identity=matched and sanitize(matched.identity)
+    if identity and identity.kind=='tv' and identity.season~=nil and identity.episode
+        and (identity.tmdb_id or identity.imdb_id or identity.mal_id) then return matched end
+end
 local function enrich(data)
     local original_episode=data.episode
     -- Try original/alternative titles as well as the localized display name.
