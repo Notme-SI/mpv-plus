@@ -65,6 +65,15 @@ return function(path)
     local combined=skips.combine({intro={{start_ms=0,end_ms=95000}},preview={{start_ms=1355000}}},online,native)
     assert(combined.intro==native.intro and combined.credits==native.credits and not combined.preview)
     assert(skips.combine({},online,{}).intro==online.intro,'Online fallback for files without chapters')
+    local stream=skips.from_stream({{kind='intro',start=0,['end']=125},{kind='credits',start=1375,['end']=1467}},1467.225)
+    assert(stream.intro[1].source=='lampa' and stream.intro[1].end_ms==125000 and stream.credits[1].end_ms==1467000,
+        'Validated stream markers keep the exact provider boundaries')
+    assert(not next(skips.from_stream({{kind='credits',start=1375,['end']=1484}},1467.225)),'Reject an ending from a longer cut')
+    assert(skips.combine({},online,{},stream).intro==stream.intro,'The selected stream wins over external databases')
+    assert(skips.combine({},online,native,stream).intro==native.intro,'Embedded chapters win over stream markers')
+    local stream_priority=skips.flatten(skips.combine({recap={{start_ms=0,end_ms=90000}},preview={{start_ms=1420000}}},nil,nil,stream),1467.225)
+    assert(#stream_priority==2 and stream_priority[1].kind=='intro' and stream_priority[2]['end']==1467,
+        'External markers must not suppress or shorten a confirmed stream interval')
     local short_logo=skips.from_chapters({{time=0,title='Intro'},{time=10,title='Part A'},
         {time=229,title='Opening'},{time=319,title='Part B'}},1440,fmt.normalize)
     assert(#short_logo.intro==1 and short_logo.intro[1].start_ms==229000,'Studio logo is not another opening')

@@ -3,13 +3,13 @@ local M={}
 function M.new()
     local assdraw=require 'mp.assdraw'
     local overlay=mp.create_osd_overlay('ass-events');overlay.z=-1
-    local phase,started,target,timer,origin
+    local phase,started,target,timer,origin,before_seek
     local function publish()
         mp.set_property_native('user-data/skip-transition',{active=phase~=nil,phase=phase,target=target})
     end
     local function cancel()
         if timer then timer:kill();timer=nil end
-        phase=nil;target=nil;overlay:remove();publish()
+        phase=nil;target=nil;before_seek=nil;overlay:remove();publish()
     end
     local function draw(opacity)
         local w,h=mp.get_osd_size();if w<=0 or h<=0 then return end
@@ -19,6 +19,10 @@ function M.new()
         overlay.res_x=w;overlay.res_y=h;overlay.data=ass.text;overlay:update()
     end
     local function enter(name)phase=name;started=mp.get_time();publish()end
+    local function seek()
+        if before_seek then before_seek();before_seek=nil end
+        mp.commandv('seek',tostring(target),'absolute','exact')
+    end
     local function tick()
         if not phase then return end
         if mp.get_property('path','')~=origin then cancel();return end
@@ -27,7 +31,7 @@ function M.new()
             local p=math.min(1,elapsed/.12);draw(p*p*(3-2*p))
             if p>=1 then
                 enter('waiting')
-                mp.commandv('seek',tostring(target),'absolute','exact')
+                seek()
             end
         elseif phase=='waiting' then
             -- Let the new frame arrive, but never keep a stalled stream black.
@@ -42,10 +46,10 @@ function M.new()
     mp.register_event('end-file',cancel)
     mp.register_event('shutdown',cancel)
     mp.register_event('seek',function()if phase=='out'then cancel()end end)
-    return {seek=function(value)
-        cancel();target=value;origin=mp.get_property('path','')
+    return {seek=function(value,on_seek)
+        cancel();target=value;origin=mp.get_property('path','');before_seek=on_seek
         local w,h=mp.get_osd_size()
-        if w<=0 or h<=0 then mp.commandv('seek',tostring(target),'absolute','exact');target=nil;return end
+        if w<=0 or h<=0 then seek();target=nil;return end
         enter('out');draw(0);timer=mp.add_periodic_timer(1/60,tick)
     end,cancel=cancel}
 end

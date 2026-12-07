@@ -487,7 +487,7 @@ end
 build_segments = function(data)
     local duration = mp.get_property_number("duration") or 0
     -- Merge AniSkip data for this file into the existing uosc skip button.
-    -- Keep one online anime source, then prefer matching embedded chapters.
+    -- Keep one online anime source. The selected stream and file chapters have priority.
     local combined = {}
     for key, value in pairs(data or {}) do combined[key] = value end
     for _, name in ipairs({'SkipDB','IntroDB'}) do
@@ -512,7 +512,7 @@ build_segments = function(data)
     end
     local native=mp.get_property_native('user-data/file-chapters',{})
     local local_segments=native.key==key and skip_segments.from_chapters(native.chapters,duration,title_format.normalize) or {}
-    data=skip_segments.combine(combined,merged,local_segments)
+    data=skip_segments.combine(combined,merged,local_segments,skip_segments.from_stream(tidb.stream_segments,duration))
     tidb.segments = skip_segments.flatten(data,duration)
     for _,kind in ipairs({'intro','recap','credits','preview'}) do tidb.segments_by_kind[kind]={} end
     mp.set_property_native('user-data/skip-segments',{key=key,segments=tidb.segments})
@@ -569,6 +569,20 @@ local function duration()
 end
 
 local skip_transition
+local lampa_progress=dofile(config_root..'/extensions/lampa_progress_message.lua')
+local function post_credits_callback()
+    if not lampa_progress.enabled then return end
+    local path=mp.get_property('path','')
+    local index=mp.get_property_number('playlist-pos',-1)+1
+    local entry=mp.get_property_native('playlist',{})[index]
+    if not entry or not entry.id then return end
+    return function()
+        local current=mp.get_property_native('playlist',{})[mp.get_property_number('playlist-pos',-1)+1]
+        if current and current.id==entry.id and mp.get_property('path','')==path then
+            lampa_progress.report('post-credits',mp.get_property_number('time-pos'),duration(),path)
+        end
+    end
+end
 local function do_skip(seg, via_ui, automatic)
     if seg == nil or not ru_kind[seg.kind] then return false end
     if not seg.kinds then seg=skip_action(seg) end
@@ -582,7 +596,7 @@ local function do_skip(seg, via_ui, automatic)
     -- A terminal credits skip finishes the episode directly. Seeking
     -- just before EOF can fail on torrent tails and trigger network recovery.
     local max = duration()
-    if max>0 and target>=max-0.25 and seg.kind=='credits' then
+    if max>0 and target>=max and seg.kind=='credits' then
         local list=mp.get_property_native('playlist',{})
         local pos=mp.get_property_number('playlist-pos',-1)
         local entry=list[pos+1] or {}
@@ -593,7 +607,7 @@ local function do_skip(seg, via_ui, automatic)
         if pos>=0 and list[pos+2] then mp.commandv('playlist-next','force') else mp.commandv('stop') end
         return true
     end
-    if max > 0 and target >= max - 0.2 then
+    if max > 0 and target >= max - 0.2 and seg.kind~='credits' then
         target = math.max(0, max - 0.1)
     end
     if automatic then
@@ -604,7 +618,7 @@ local function do_skip(seg, via_ui, automatic)
     end
     mp.set_property("pause", "no")
     if not skip_transition then skip_transition=dofile(config_root..'/extensions/skip_transition.lua').new() end
-    skip_transition.seek(target)
+    skip_transition.seek(target,seg.kind=='credits' and max>0 and post_credits_callback() or nil)
     tidb.seek_grace_until = mp.get_time() + 1.5
     return true
 end
@@ -1053,6 +1067,7 @@ local function on_file_loaded()
     tidb.extra_sources = {}
     tidb.extra_started_key = nil
     tidb.media = nil
+    tidb.stream_segments=card and card.segments or nil
     tidb.loaded = false
     tidb.none_msg_shown = false
     tidb.segments = {}
@@ -1137,6 +1152,9 @@ end)
 mp.observe_property('user-data/file-chapters','native',function()
     if tidb.file_key then build_segments(tidb.media or {}) end
 end)
+mp.observe_property('duration','number',function()
+    if tidb.file_key and tidb.stream_segments then build_segments(tidb.media or {}) end
+end)
 mp.observe_property('user-data/autochapters-manual','native',function()
     if tidb.file_key then on_file_loaded() end
 end)
@@ -1153,6 +1171,7 @@ end)
 mp.register_event("file-loaded", on_file_loaded)
 -- also react to end-file to clean overlay
 mp.register_event("end-file", function()
+    tidb.stream_segments = nil
     hide_overlay()
     tidb.file_key = nil
     tidb.media = nil

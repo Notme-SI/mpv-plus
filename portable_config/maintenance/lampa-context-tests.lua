@@ -8,15 +8,22 @@ return function(path)
             if key=='MPV_PLUS_LAMPA_CONTEXT' then return utils.format_json({version=1,source='lampa',entries={{url=media,identity={
                 title='Истребитель демонов',original_title='Kimetsu no Yaiba',kind='tv',anime=true,tmdb_id=85937,
                 season=season,episode=2,mal_id=38000,content_type='anime',
-            }}}}) end
+            },segments={{kind='intro',start=0,['end']=126},{kind='credits',start=1375,['end']=1484},
+                {kind='preview',start=126,['end']=137}}}}}) end
             return getenv(key)
         end
         mp={get_property=function(k,d)if k=='path' then return media end;return d end}
-        local data=dofile(path('extensions/lampa_context.lua')).current('02.mkv')
+        local reader=dofile(path('extensions/lampa_context.lua'))
+        local data=reader.current('02.mkv')
         assert(data.tmdb_id==85937 and data.tmdb_season==season and data.tmdb_episode==2,utils.format_json(data))
         assert(data.mal_id==expected,'TMDB season '..season..' selected wrong AniSkip anime: '..tostring(data.mal_id))
         assert(data.episode==2,'Do not shift the episode when the arc has no offset')
         assert(data.content_type=='anime','Apply type only to its matched playlist URL')
+        assert(#data.segments==2 and data.segments[1]['end']==126,'Only supported markers follow the exact entry')
+        data.segments[1]['end']=3
+        assert(reader.current('02.mkv').segments[1]['end']==126,'Marker cache must not be mutable by callers')
+        local equivalent=reader.current('02.mkv',media:gsub('&play$','&preload'))
+        assert(equivalent and not equivalent.segments,'An equivalent but different URL must not inherit markers')
     end
     local ok,err=xpcall(function()
         check(1,38000)
@@ -29,13 +36,14 @@ return function(path)
         os.getenv=function(key)
             if key=='MPV_PLUS_LAMPA_CONTEXT' then return utils.format_json({version=1,source='lampa',entries={{url=media,identity={
                 title='Во все тяжкие',original_title='Breaking Bad',kind='tv',tmdb_id=1396,season=1,episode=2,content_type='series',
-            }}}}) end
+            },segments={{kind='intro',start=0,['end']=126}}}}}) end
             return getenv(key)
         end
         mp={get_property=function(k,d)if k=='path' then return media end;return d end}
         local data=dofile(path('extensions/lampa_context.lua')).current('Breaking Bad S01E02')
         assert(data.season==3 and data.episode==2 and data.lampa_check=='conflict-season',utils.format_json(data))
         assert(not data.content_type,'An identity conflict cannot enable an automatic profile')
+        assert(not data.segments,'An identity conflict cannot attach provider markers')
         -- Repeated calls reuse only the current identity. Late torrent data,
         -- a changed title and another file must each invalidate that result.
         local native_dofile=dofile

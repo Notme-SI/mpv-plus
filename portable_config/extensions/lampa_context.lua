@@ -12,7 +12,30 @@ end
 local function text(value)
     return type(value)=='string' and value:gsub('[%z\1-\31]',' '):sub(1,1000) or nil
 end
-local function copy(value) local out={};for k,v in pairs(value) do out[k]=v end;return out end
+local function copy(value)
+    local out={}
+    for k,v in pairs(value) do out[k]=v end
+    if value.segments then
+        out.segments={}
+        for i,segment in ipairs(value.segments) do
+            out.segments[i]={kind=segment.kind,start=segment.start,['end']=segment['end']}
+        end
+    end
+    return out
+end
+local function stream_segments(value)
+    if type(value)~='table' or #value>8 then return end
+    local out={}
+    for _,segment in ipairs(value) do
+        if type(segment)=='table' and (segment.kind=='intro' or segment.kind=='credits') then
+            local start,finish=segment.start,segment['end']
+            if type(start)=='number' and type(finish)=='number' and start>=0 and finish>start and finish<math.huge then
+                out[#out+1]={kind=segment.kind,start=start,['end']=finish}
+            end
+        end
+    end
+    if #out>0 then return out end
+end
 local function read()
     if payload~=nil then return payload end
     payload={}
@@ -276,6 +299,10 @@ function M.current(raw,media)
         if physical~='' then independent=anime.from_source(physical,{path=physical}) end
     end
     local result=M.reconcile(independent,hint,context)
+    if exact and result.source=='lampa' and (result.tmdb_id or result.imdb_id or result.mal_id)
+        and (result.kind=='movie' or result.tmdb_season~=nil and result.tmdb_episode) then
+        result.segments=stream_segments(matched.segments)
+    end
     cached={key=key,result=copy(result)}
     return result
 end

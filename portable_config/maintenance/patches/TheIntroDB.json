@@ -110,5 +110,41 @@
   {
     "before": "    _G.__tidb_debug = function() return tidb end\nend\n\nlog(\"loaded (TheIntroDB %s)\", \"1.0.0\")\n",
     "after": "    _G.__tidb_debug = function() return tidb end\nend\n\nlog(\"loaded (TheIntroDB %s)\", \"2.1.0\")\n"
+  },
+  {
+    "before": "build_segments = function(data)\n    local duration = mp.get_property_number(\"duration\") or 0\n    -- Merge AniSkip data for this file into the existing uosc skip button.\n    -- Keep one online anime source, then prefer matching embedded chapters.\n    local combined = {}\n    for key, value in pairs(data or {}) do combined[key] = value end\n    for _, name in ipairs({'SkipDB','IntroDB'}) do\n",
+    "after": "build_segments = function(data)\n    local duration = mp.get_property_number(\"duration\") or 0\n    -- Merge AniSkip data for this file into the existing uosc skip button.\n    -- Keep one online anime source. The selected stream and file chapters have priority.\n    local combined = {}\n    for key, value in pairs(data or {}) do combined[key] = value end\n    for _, name in ipairs({'SkipDB','IntroDB'}) do\n"
+  },
+  {
+    "before": "    end\n    local native=mp.get_property_native('user-data/file-chapters',{})\n    local local_segments=native.key==key and skip_segments.from_chapters(native.chapters,duration,title_format.normalize) or {}\n    data=skip_segments.combine(combined,merged,local_segments)\n    tidb.segments = skip_segments.flatten(data,duration)\n    for _,kind in ipairs({'intro','recap','credits','preview'}) do tidb.segments_by_kind[kind]={} end\n    mp.set_property_native('user-data/skip-segments',{key=key,segments=tidb.segments})\n",
+    "after": "    end\n    local native=mp.get_property_native('user-data/file-chapters',{})\n    local local_segments=native.key==key and skip_segments.from_chapters(native.chapters,duration,title_format.normalize) or {}\n    data=skip_segments.combine(combined,merged,local_segments,skip_segments.from_stream(tidb.stream_segments,duration))\n    tidb.segments = skip_segments.flatten(data,duration)\n    for _,kind in ipairs({'intro','recap','credits','preview'}) do tidb.segments_by_kind[kind]={} end\n    mp.set_property_native('user-data/skip-segments',{key=key,segments=tidb.segments})\n"
+  },
+  {
+    "before": "end\n\nlocal skip_transition\nlocal function do_skip(seg, via_ui, automatic)\n    if seg == nil or not ru_kind[seg.kind] then return false end\n    if not seg.kinds then seg=skip_action(seg) end\n",
+    "after": "end\n\nlocal skip_transition\nlocal lampa_progress=dofile(config_root..'/extensions/lampa_progress_message.lua')\nlocal function post_credits_callback()\n    if not lampa_progress.enabled then return end\n    local path=mp.get_property('path','')\n    local index=mp.get_property_number('playlist-pos',-1)+1\n    local entry=mp.get_property_native('playlist',{})[index]\n    if not entry or not entry.id then return end\n    return function()\n        local current=mp.get_property_native('playlist',{})[mp.get_property_number('playlist-pos',-1)+1]\n        if current and current.id==entry.id and mp.get_property('path','')==path then\n            lampa_progress.report('post-credits',mp.get_property_number('time-pos'),duration(),path)\n        end\n    end\nend\nlocal function do_skip(seg, via_ui, automatic)\n    if seg == nil or not ru_kind[seg.kind] then return false end\n    if not seg.kinds then seg=skip_action(seg) end\n"
+  },
+  {
+    "before": "    -- A terminal credits skip finishes the episode directly. Seeking\n    -- just before EOF can fail on torrent tails and trigger network recovery.\n    local max = duration()\n    if max>0 and target>=max-0.25 and seg.kind=='credits' then\n        local list=mp.get_property_native('playlist',{})\n        local pos=mp.get_property_number('playlist-pos',-1)\n        local entry=list[pos+1] or {}\n",
+    "after": "    -- A terminal credits skip finishes the episode directly. Seeking\n    -- just before EOF can fail on torrent tails and trigger network recovery.\n    local max = duration()\n    if max>0 and target>=max and seg.kind=='credits' then\n        local list=mp.get_property_native('playlist',{})\n        local pos=mp.get_property_number('playlist-pos',-1)\n        local entry=list[pos+1] or {}\n"
+  },
+  {
+    "before": "        if pos>=0 and list[pos+2] then mp.commandv('playlist-next','force') else mp.commandv('stop') end\n        return true\n    end\n    if max > 0 and target >= max - 0.2 then\n        target = math.max(0, max - 0.1)\n    end\n    if automatic then\n",
+    "after": "        if pos>=0 and list[pos+2] then mp.commandv('playlist-next','force') else mp.commandv('stop') end\n        return true\n    end\n    if max > 0 and target >= max - 0.2 and seg.kind~='credits' then\n        target = math.max(0, max - 0.1)\n    end\n    if automatic then\n"
+  },
+  {
+    "before": "    end\n    mp.set_property(\"pause\", \"no\")\n    if not skip_transition then skip_transition=dofile(config_root..'/extensions/skip_transition.lua').new() end\n    skip_transition.seek(target)\n    tidb.seek_grace_until = mp.get_time() + 1.5\n    return true\nend\n",
+    "after": "    end\n    mp.set_property(\"pause\", \"no\")\n    if not skip_transition then skip_transition=dofile(config_root..'/extensions/skip_transition.lua').new() end\n    skip_transition.seek(target,seg.kind=='credits' and max>0 and post_credits_callback() or nil)\n    tidb.seek_grace_until = mp.get_time() + 1.5\n    return true\nend\n"
+  },
+  {
+    "before": "    tidb.extra_sources = {}\n    tidb.extra_started_key = nil\n    tidb.media = nil\n    tidb.loaded = false\n    tidb.none_msg_shown = false\n    tidb.segments = {}\n",
+    "after": "    tidb.extra_sources = {}\n    tidb.extra_started_key = nil\n    tidb.media = nil\n    tidb.stream_segments=card and card.segments or nil\n    tidb.loaded = false\n    tidb.none_msg_shown = false\n    tidb.segments = {}\n"
+  },
+  {
+    "before": "mp.observe_property('user-data/file-chapters','native',function()\n    if tidb.file_key then build_segments(tidb.media or {}) end\nend)\nmp.observe_property('user-data/autochapters-manual','native',function()\n    if tidb.file_key then on_file_loaded() end\nend)\n",
+    "after": "mp.observe_property('user-data/file-chapters','native',function()\n    if tidb.file_key then build_segments(tidb.media or {}) end\nend)\nmp.observe_property('duration','number',function()\n    if tidb.file_key and tidb.stream_segments then build_segments(tidb.media or {}) end\nend)\nmp.observe_property('user-data/autochapters-manual','native',function()\n    if tidb.file_key then on_file_loaded() end\nend)\n"
+  },
+  {
+    "before": "mp.register_event(\"file-loaded\", on_file_loaded)\n-- also react to end-file to clean overlay\nmp.register_event(\"end-file\", function()\n    hide_overlay()\n    tidb.file_key = nil\n    tidb.media = nil\n",
+    "after": "mp.register_event(\"file-loaded\", on_file_loaded)\n-- also react to end-file to clean overlay\nmp.register_event(\"end-file\", function()\n    tidb.stream_segments = nil\n    hide_overlay()\n    tidb.file_key = nil\n    tidb.media = nil\n"
   }
 ]

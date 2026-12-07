@@ -52,7 +52,7 @@
       "remotePath": "scripts/theintrodb.lua",
       "path": "scripts/theintrodb.lua",
       "version": "d9567e07cf144c47d6eb56007fa01baa13acfad4",
-      "installedHash": "292ff24fad272f4a7526548d277a321d501f1107f8ad452d852e9a45d686d40b",
+      "installedHash": "ab1da9d3f1082d6e3413ff1f1fe544af06b95f8543ba58e8dc48dc8f298a46db",
       "patchFile": "patches/TheIntroDB.json"
     },
     {

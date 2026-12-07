@@ -1,5 +1,6 @@
 -- Embedded chapter boundaries belong to the actual release and outrank online times.
 local M={}
+local priority={chapters=2,lampa=1}
 local function finite(value)
     value=tonumber(value)
     return value and value==value and math.abs(value)<math.huge and value or nil
@@ -38,7 +39,8 @@ function M.flatten(data,duration)
                     for _,preview in ipairs(type(data.preview)=='table' and data.preview or {})do
                         local start=type(preview)=='table' and finite(preview.start_ms)
                         local finish=type(preview)=='table' and finite(preview.end_ms)
-                        if start and start>=0 and start/1000<valid['end']
+                        if start and (priority[preview.source] or 0)>=(priority[valid.source] or 0)
+                            and start>=0 and start/1000<valid['end']
                             and (not finish or finish==0 or finish/1000>valid.start)then
                             valid['end']=math.min(valid['end'],start/1000)
                         end
@@ -55,9 +57,8 @@ function M.flatten(data,duration)
         for _,other in ipairs(result) do
             if other~=segment and other.kind~=segment.kind
                 and math.min(segment['end'],other['end'])-math.max(segment.start,other.start)>1 then
-                -- A chapter wins over online data. Equally authoritative,
-                -- contradictory labels are unsafe: discard both, never guess.
-                if segment.source~='chapters' or other.source=='chapters' then duplicate=true;break end
+                -- Equally authoritative contradictory labels are discarded.
+                if (priority[segment.source] or 0)<=(priority[other.source] or 0) then duplicate=true;break end
             end
         end
         for _,prior in ipairs(out) do
@@ -129,10 +130,26 @@ function M.from_chapters(chapters,duration,normalize)
     end
     return out
 end
-function M.combine(remote,anime,native)
+function M.from_stream(segments,duration)
+    local out={}
+    if not duration or duration<=0 or duration==math.huge then return out end
+    for _,segment in ipairs(segments or {}) do
+        local kind=segment.kind
+        if segment['end']<=duration+0.25 then
+            local candidate={start_ms=segment.start*1000,end_ms=segment['end']*1000,source='lampa'}
+            if M.validate(kind,candidate,duration) then
+                out[kind]=out[kind] or {}
+                out[kind][#out[kind]+1]=candidate
+            end
+        end
+    end
+    return out
+end
+function M.combine(remote,anime,native,stream)
     local combined={}
     -- Do not mix different release/season databases into an identified AniSkip result.
     for k,v in pairs(next(anime or {}) and anime or remote or {}) do combined[k]=v end
+    for k,v in pairs(stream or {}) do combined[k]=v end
     for k,v in pairs(native or {}) do combined[k]=v end
     return combined
 end
