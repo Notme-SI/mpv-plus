@@ -157,10 +157,12 @@
       "releaseTag": "2026-11-08-8bc468896e"
     }
   ],
-  "buildVersion": "1.3.3",
+  "buildVersion": "1.3.4",
   "extensionLayout": 2,
   "localFiles": {
-    "extensions/lampa_context.lua": "5b08186c176cd1dd15986189d5c334769ed387f9ab8d718742bdf36d00b5be17",
+    "extensions/lampa_context.lua": "70ea9435dfe5e4ff30c874f60c0bf750d84fff798d7eef1761b27ea258476973",
+    "extensions/lampa_progress_message.lua": "e6b0be10220d1e273039c7690f1031db2fb83a8d44ef0c25ce581c2fa9dc5846",
+    "extensions/skip_segments.lua": "cfac0f62a69f485ee740e7990ba1407150e03aedb594112c64bf87a694ee2a0d",
     "extensions/uosc_theme.lua": "10c4b1baa3e8151d6227dff107646b726d53d6ac8ad38cfafa33e35079d98d69",
     "extensions/glass_surface.lua": "047a556957cf96d0fed0cc14cba7d1fb2cfd008b5e63403d1169b89407e396d1",
     "extensions/uosc_skin.lua": "a12b744b4976096db9e10261b56a07b577c496dd575b91fb58042e76a977d6ca",
@@ -178,7 +180,7 @@
     "extensions/interface-translations.json": "5ca8ed9c4f27825cd5aa9ea1a78123aa3d6f7a38fbfadd3abee8dd4a1cc8b604",
     "scripts/network_playback.lua": "2529e1cc75d58df4fe6603259ee69e5425036d16886b9cbcdca3cb9fb740f8f1",
     "scripts/player_ui.lua": "9341091b1b005e19c5f71033ca7524f1cf8272803536ccd35d8439fc83caa3b5",
-    "extensions/skip_transition.lua": "45c6d647e5bd7d6692fc340ad97381cf6ad3eca7daed5a58ab4a3d44d8e3f039",
+    "extensions/skip_transition.lua": "ff59cdf9ab65ebf0c9143f947286d4432c62d1217d826734104643ce69147d23",
     "extensions/torrent_panel.lua": "a4c23a3120ed7adf6ed83e2f2222a8501c20493fa826176dd8a60e532d205a51",
     "extensions/text_metrics.lua": "dbeb35dd2f525ae451213bf259fe07d0736c407ad2ed7b8326fa448e868f2815",
     "extensions/time_format.lua": "cca18c6397ef0c013333ded64aeb4e1522fd661a432fa7376f4289be55413c0a",
@@ -193,7 +195,8 @@
     "maintenance/compatibility.lua": "ee799200a81f6bcf82fb1e93323bc6ee1bb23ad9ac8fcce0ec97a82cb4cd7853",
     "maintenance/theintrodb-api-tests.lua": "30372ee0466517ebc6f50a6998b7d5097494cfa3707ffd42004b53c4ed5238b1",
     "scripts/component_updates.lua": "d6cfd587a35628b9834dfe18fe48a2397e3b9481ff4395c2bcfd61dc2d0987a5",
-    "scripts/player_maintenance.lua": "8d4989ada814a952d1b461b4ecc0a68138be69beeae33de2c43506ebc572afd8",
+    "scripts/player_maintenance.lua": "718d5398a3c5723f527022be984e7570819648dd917777c3f396f616b6abafcd",
+    "scripts/lampa_progress.lua": "0996a615d97947bb266dab0490c22feebb24cceb15a4b36f96c80bee725fb98b",
     "maintenance/update-runtime-tests.lua": "9b7cfdc11ef65c28ad07e701bdf428181906d68248f26fd7b088330016d96175",
     "maintenance/Update-Components.ps1": "92c50e7c8824e09f3f6000118e418927360528cfd84c5c612073fdf902c83cd4",
     "extensions/lucide_glyphs.lua": "22ae16e78115dc9850c9b842ea7bde94dd4ee9ccd2047d928bd8dc0f69a6f5e5",

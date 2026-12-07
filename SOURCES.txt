@@ -12,6 +12,8 @@ portable_config/vendor и portable_config/extensions.
 Локальные модули network_state, buffering_panel и network_seek: профили буфера,
 асинхронная статистика текущего потока и объединение сетевых перемоток (MIT).
 Модуль anime_online: автоматический поиск через официальный MAL API и резервный Jikan API (MIT).
+Локальные модули lampa_progress и lampa_progress_message передают Lampa View события конца видео (MIT).
+Модуль lampa_context принимает метки выбранного потока по Lampa Context v1 (MIT).
 Jikan — неофициальный сервис чтения каталога MyAnimeList; его код не включён в сборку.
 Документация сервиса: https://docs.api.jikan.moe/
 Адаптеры и оставшиеся патчи: portable_config/maintenance/patches.
