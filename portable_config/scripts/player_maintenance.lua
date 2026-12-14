@@ -12,7 +12,7 @@ local function version()
             if value then return value end
         end
     end
-    return '1.3.5'
+    return '1.3.6'
 end
 local function show()
     local items={
