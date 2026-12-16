@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "generated": "2026-12-15T14:02:28.272Z",
+  "generated": "2026-12-16T08:39:43.152Z",
   "releases": {
     "tomasklaen/uosc": {
       "tag_name": "5.13.0",
@@ -23,17 +23,17 @@
       ]
     },
     "zhongfly/mpv-winbuild": {
-      "tag_name": "2026-12-15-412645e6e2",
+      "tag_name": "2026-12-15-9880c3f7a5",
       "assets": [
         {
-          "name": "mpv-x86_64-20261215-git-412645e6e2.7z",
-          "browser_download_url": "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-15-412645e6e2/mpv-x86_64-20261215-git-412645e6e2.7z",
-          "digest": "sha256:f6d55645680ac9acb26c8065fb3dd4bb1e426f64842de052d029ddbe075ed79c"
+          "name": "mpv-x86_64-20261215-git-9880c3f7a5.7z",
+          "browser_download_url": "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-15-9880c3f7a5/mpv-x86_64-20261215-git-9880c3f7a5.7z",
+          "digest": "sha256:22f9019c57eb42a2769861932accb7d18bb333ce74770c6a050798d5aa56616e"
         },
         {
-          "name": "ffmpeg-x86_64-git-28c10b376.7z",
-          "browser_download_url": "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-15-412645e6e2/ffmpeg-x86_64-git-28c10b376.7z",
-          "digest": "sha256:d18c3d836fb1947c6814d55015cf4cd9a5c672c8c166bdb6bfe3299c657df3b9"
+          "name": "ffmpeg-x86_64-git-21223b93c.7z",
+          "browser_download_url": "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-15-9880c3f7a5/ffmpeg-x86_64-git-21223b93c.7z",
+          "digest": "sha256:2c28dee8475681dea039c596a771535266708c4d4a53b65f5b766db085f0d8d2"
         }
       ]
     }
