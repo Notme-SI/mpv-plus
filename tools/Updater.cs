@@ -14,7 +14,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("mpv+ Updates")]
-[assembly: AssemblyVersion("1.3.8.0")]
+[assembly: AssemblyVersion("1.3.9.0")]
 
 internal static class UpdateData {
     internal static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 4194304 };

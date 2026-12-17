@@ -49,9 +49,10 @@ end)
 local function ask(q,label,done,first)
     local gen,path=generation,mp.get_property('path')
     mp.osd_message(label..' · Esc — отменить',2)
-    if first then display(label,{{title='Отмена поиска',value={'script-message-to','forced_ru','cancel',tostring(generation)}}},true) end
-    mp.add_forced_key_binding('ESC','forced-cancel',function() clear();mp.commandv('script-message-to','uosc','close-menu',mode);mp.osd_message('Поиск отменён',2) end)
-    mp.add_forced_key_binding('MBTN_RIGHT','forced-cancel-right',function() clear();mp.commandv('script-message-to','uosc','close-menu',mode);mp.osd_message('Поиск отменён',2) end)
+    -- Keep the video and player controls available. Cancellation is exposed
+    -- through Esc, right-click, and the script-message cancel action.
+    mp.add_forced_key_binding('ESC','forced-cancel',function() clear();mp.osd_message('Поиск отменён',2) end)
+    mp.add_forced_key_binding('MBTN_RIGHT','forced-cancel-right',function() clear();mp.osd_message('Поиск отменён',2) end)
     request=mp.command_native_async({name='subprocess',capture_stdout=true,capture_stderr=true,playback_only=true,
         args={'powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass',
         '-File',root..'/maintenance/Find-Forced.ps1','-Settings',settings.path('script-opts/torrserver-loader.conf'),
@@ -65,6 +66,9 @@ local function ask(q,label,done,first)
             request=nil
             if q.action=='scan' and data.error~='http401' and data.error~='insecure' then
                 return done(data.items or {},not data.items or data.error or data.partial)
+            end
+            if q.action=='search' then
+                return done(type(data.items)=='table' and data.items or {})
             end
             if type(data.items)~='table' then
                 local err={http401='Проверьте логин и пароль TorrServer',metadata='Не получен список файлов раздачи',
