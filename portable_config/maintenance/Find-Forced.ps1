@@ -64,11 +64,12 @@ function Get-VideoFiles($hash) {
         }
     }
 }
-function Get-Signs($hash,$id){
+function Get-Signs($hash,$id,[bool]$forced=$true){
     foreach($s in (Get-JsonResponse "$server/subs/$hash/$id")){
         if($s.format -notmatch '^(ass|srt|ssa)$' -or [int]$s.index -lt 1){continue}
         $label=$s.title+' '+$s.name
-        if(!(Test-Signs $s.lang $label $false)){continue}
+        if($forced -and !(Test-Signs $s.lang $label $false)){continue}
+        if(!$forced -and $s.lang -notmatch '^(ru|rus|ru-ru)$' -and $label -notmatch '(?i)(ru|rus|русс)'){continue}
         [pscustomobject]@{id=[int]$s.index;title=[string]$s.title;format=$s.format.ToLowerInvariant()}
     }
 }
@@ -189,7 +190,8 @@ function Find-Ready($hash,$q){
                 $index=[int]$Matches[1];$lang=$Matches[2]
                 $label=if($block -match '(?im)^\s*title\s*:\s*([^\r\n]+)'){$Matches[1]}else{'Forced MKV'}
                 $marked=$block -match '(?i)\(forced\)'
-                if(($marked -or $label -ne 'Forced MKV') -and (Test-Signs $lang $label $marked)){
+                if($q.forced -eq $false -and $lang -match '^(ru|rus|ru-ru)$'){$embedded+=@{index=$index;title=$label}}
+                elseif(($marked -or $label -ne 'Forced MKV') -and (Test-Signs $lang $label $marked)){
                     $embedded+=@{index=$index;title=$label}
                 }
             }
@@ -197,7 +199,7 @@ function Find-Ready($hash,$q){
     }
     $found=$false
     try{
-        foreach($t in (Get-Signs $hash $id)){
+        foreach($t in (Get-Signs $hash $id ($q.forced -ne $false))){
             if(!(Test-Episode $t.title $q $true)){continue}
             try{
                 $f=Get-TrackFile $hash $id $t.id $t.format

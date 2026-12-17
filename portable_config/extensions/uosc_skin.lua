@@ -107,7 +107,8 @@ return function(script_directory)
                     local path=mp.get_property('path','')
                     if path:match('^https?://') and not source.stream(path) then
                         table.insert(rows,2,{title='Найти русские Forced',icon='search',value='{forced-ru}'})
-                        return rows,#rows==3 and 2 or (selected and selected+2)
+                        table.insert(rows,3,{title='Найти русские субтитры',icon='search',value='{normal-ru}'})
+                        return rows,#rows==4 and 2 or (selected and selected+2)
                     end
                     return rows,selected and selected+1 or nil
                 end
@@ -116,10 +117,12 @@ return function(script_directory)
                         mp.commandv('script-binding','subtitle_controls/off')
                     elseif event.value=='{forced-ru}' then
                         mp.commandv('script-binding','forced_ru/search')
+                    elseif event.value=='{normal-ru}' then
+                        mp.commandv('script-binding','forced_ru/search-normal')
                     else activate(event) end
                 end
                 opts.on_key=function(event,...)
-                    if event.selected_item and (event.selected_item.value=='{disable}' or event.selected_item.value=='{forced-ru}') then return end
+                    if event.selected_item and (event.selected_item.value=='{disable}' or event.selected_item.value=='{forced-ru}' or event.selected_item.value=='{normal-ru}') then return end
                     if key then return key(event,...) end
                 end
             end
