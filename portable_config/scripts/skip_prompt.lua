@@ -76,13 +76,15 @@ draw=function()
         local area={x0=x0,y0=y0,x1=x0+bw,y1=y1}
         local over=action and mouse.hover~=false and mouse.x and mouse.y and mouse.x>=area.x0 and mouse.x<=area.x1 and mouse.y>=area.y0 and mouse.y<=area.y1
         if over then hovered=action end
-        panel_style.panel(ass,area,scale,mp.get_property_native('user-data/player-ui/icon-style','glass'),over,button_height/2)
+        local mode=mp.get_property_native('user-data/player-ui/icon-style','glass')
+        local ink='FFFFFF'
+        panel_style.panel(ass,area,scale,mode,over,button_height/2)
         ass:new_event()
-        ass:append(string.format('{\\rDefault\\an5\\pos(%.1f,%.1f)\\fnlucide\\fs%.1f\\1c&HFFFFFF&\\bord0\\shad0}%s',
-            area.x0+padding+icon_size/2,center_y,icon_size,icon))
+        ass:append(string.format('{\\rDefault\\an5\\pos(%.1f,%.1f)\\fnlucide\\fs%.1f\\1c&H%s&\\bord0\\shad0}%s',
+            area.x0+padding+icon_size/2,center_y,icon_size,ink,icon))
         ass:new_event()
-        ass:append(string.format('{\\rDefault\\an4\\pos(%.1f,%.1f)\\fn%s\\fs%.1f\\1c&HFFFFFF&\\bord0\\shad0\\q2}%s',
-            area.x0+padding+icon_size+gap,center_y,font,size,measure.escape(text)))
+        ass:append(string.format('{\\rDefault\\an4\\pos(%.1f,%.1f)\\fn%s\\fs%.1f\\1c&H%s&\\bord0\\shad0\\q2}%s',
+            area.x0+padding+icon_size+gap,center_y,font,size,ink,measure.escape(text)))
         return area
     end
     local y=math.min(h-4*scale,math.max(h-105*scale,70*scale))

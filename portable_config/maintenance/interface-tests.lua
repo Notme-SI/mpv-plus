@@ -49,6 +49,20 @@ return function(path)
     assert(ui.menu(clean).items[1].items==nil,'Menu migration is idempotent')
     local skip=ui.menu({type='theintrodb',items={{title='Auto'},{title='Manual',value={'script-binding','autochapters/search'}}}})
     assert(#skip.items==1,'Remove manual search from cached skip menus too')
+    local personal={type='menu',items={{title='TorrServer',items={
+        {title='Выбрать сериал',value='script-binding torrserver_loader/torr_open'},
+        {title='Personal',value='noop'}}}}}
+    local server=ui.menu(personal)
+    local group=server.items[1]
+    assert(group.title=='Torrent server' and group.items[1].title=='Torrents')
+    assert(group.items[2].value=='noop' and group.items[3].title=='Connection settings')
+    assert(#ui.menu(server).items[1].items==3 and #personal.items[1].items==2)
+    assert(ui.menu({type='playlist',items={{title='TorrServer',value=1}}}).items[1].title=='TorrServer')
+    assert(ui.text('Торрент-сервер не ответил')=='Torrent server did not respond')
+    ui.language=function()return 'ru'end
+    assert(ui.menu(personal).items[1].title=='Торрент-сервер')
+    assert(ui.menu({type='menu',items={{title='Озвучка',items={}}}}).items[1].title=='Дубляж')
+    assert(ui.text('Audio track')=='Дубляж' and ui.text('Дубляж','en')=='Audio track')
     ui.language=language
     package.loaded['mpv-build/ui_locale']=saved
 end

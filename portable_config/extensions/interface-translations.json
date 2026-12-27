@@ -261,7 +261,7 @@
   },
   {
     "en": "Audio track",
-    "ru": "Озвучка"
+    "ru": "Дубляж"
   },
   {
     "en": "Select track",
@@ -389,7 +389,7 @@
   },
   {
     "en": "Changes the interface and titles. Audio and subtitles stay unchanged.",
-    "ru": "Меняет интерфейс и названия. Озвучка и субтитры сохраняются."
+    "ru": "Меняет интерфейс и названия. Дубляж и субтитры сохраняются."
   },
   {
     "en": "Could not save the interface language",
@@ -400,16 +400,8 @@
     "ru": "Светлые"
   },
   {
-    "en": "Light and transparent",
-    "ru": "Светлое и прозрачное"
-  },
-  {
     "en": "Dark",
     "ru": "Тёмные"
-  },
-  {
-    "en": "Dark and transparent",
-    "ru": "Тёмное и прозрачное"
   },
   {
     "en": "Changes buttons, title cards and sliders.",
@@ -553,11 +545,11 @@
   },
   {
     "en": "Series audio",
-    "ru": "Озвучка сериала"
+    "ru": "Дубляж сериала"
   },
   {
     "en": "Remember the selected audio track",
-    "ru": "Запоминать выбранную озвучку"
+    "ru": "Запоминать выбранный дубляж"
   },
   {
     "en": "No preference saved yet",
@@ -605,7 +597,7 @@
   },
   {
     "en": "Default audio",
-    "ru": "Озвучка по умолчанию"
+    "ru": "Дубляж по умолчанию"
   },
   {
     "en": "Default subtitles",
@@ -919,12 +911,12 @@
     "ru": "Качество"
   },
   {
-    "en": "Requesting TorrServer's API...",
-    "ru": "Запрос к TorrServer..."
+    "en": "Contacting torrent server…",
+    "ru": "Запрос к торрент-серверу…"
   },
   {
-    "en": "No response from TorrServer's API!",
-    "ru": "TorrServer не ответил"
+    "en": "Torrent server did not respond",
+    "ru": "Торрент-сервер не ответил"
   },
   {
     "en": "Invalid BTIH extracted from path!",
@@ -1003,8 +995,8 @@
     "en": "Could not save network settings"
   },
   {
-    "ru": "Не удалось восстановить поток. Проверьте сеть или TorrServer.",
-    "en": "Could not reconnect. Check your network or TorrServer."
+    "ru": "Не удалось восстановить поток. Проверьте сеть или торрент-сервер.",
+    "en": "Could not reconnect. Check your network or the torrent server."
   },
   {
     "ru": "Восстановление потока: попытка %d. Esc - отменить",
@@ -1091,8 +1083,8 @@
     "en": "Connected"
   },
   {
-    "ru": "Загрузка TorrServer",
-    "en": "TorrServer download"
+    "ru": "Загрузка на сервере",
+    "en": "Server download"
   },
   {
     "ru": "Пиры / сиды",
@@ -1299,12 +1291,12 @@
     "en": "180 s · 512 MiB forward / 256 MiB backward"
   },
   {
-    "ru": "Кеш TorrServer",
-    "en": "TorrServer cache"
+    "ru": "Кеш сервера",
+    "en": "Server cache"
   },
   {
-    "ru": "Изменения действуют сразу. Кеш TorrServer и буфер плеера работают отдельно; перемотка вне сохранённого диапазона требует загрузки.",
-    "en": "Changes take effect immediately. TorrServer cache and player buffer are separate; seeking outside cached ranges requires loading."
+    "ru": "Изменения действуют сразу. Кеш сервера и буфер плеера работают отдельно; перемотка вне сохранённого диапазона требует загрузки.",
+    "en": "Changes take effect immediately. Server cache and player buffer are separate; seeking outside cached ranges requires loading."
   },
   {
     "en": "Show buffer summary",
@@ -1497,5 +1489,25 @@
   {
     "en": "Anime uses Anime4K. Movies and series use RTX Video Super Resolution: enable Super Resolution in NVIDIA settings. CTRL+0 for no enhancement.",
     "ru": "Аниме — Anime4K. Фильмы и сериалы — RTX Video Super Resolution: включите Super Resolution в настройках NVIDIA. CTRL+0 — без улучшений."
+  },
+  {
+    "ru": "Торрент-сервер",
+    "en": "Torrent server"
+  },
+  {
+    "ru": "Раздачи",
+    "en": "Torrents"
+  },
+  {
+    "ru": "Настроить подключение",
+    "en": "Connection settings"
+  },
+  {
+    "ru": "На следующий монитор",
+    "en": "Move to next monitor"
+  },
+  {
+    "ru": "Перенос окна: Win + Shift + ← / →",
+    "en": "Move window: Win + Shift + ← / →"
   }
 ]

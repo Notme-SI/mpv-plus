@@ -33,11 +33,11 @@ local function save_prefs()
 end
 local function icons_menu()
     return {type='player-icons',title='Значки',keep_open=true,items={
-        {title='Светлые',hint='Светлое и прозрачное',active=prefs.icon_style=='glass',
+        {title='Светлые',icon=prefs.icon_style=='glass' and 'check' or nil,active=prefs.icon_style=='glass',
             value={'script-message-to','player_ui','icon-style','glass'}},
-        {title='Тёмные',hint='Тёмное и прозрачное',active=prefs.icon_style=='plain',
+        {title='Тёмные',icon=prefs.icon_style=='plain' and 'check' or nil,active=prefs.icon_style=='plain',
             value={'script-message-to','player_ui','icon-style','plain'}},
-    },footnote='Меняет кнопки, блок названия и оформление полос.'}
+    }}
 end
 local function read_config()
     local f = io.open(config_path, 'rb')

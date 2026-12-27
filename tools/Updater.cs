@@ -14,7 +14,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("mpv+ Updates")]
-[assembly: AssemblyVersion("1.3.9.0")]
+[assembly: AssemblyVersion("1.3.10.0")]
 
 internal static class UpdateData {
     internal static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 4194304 };
@@ -115,15 +115,15 @@ internal static class UpdateData {
 }
 
 internal static class UpdateColors {
-    // Dark palette from Lampa View's CUB theme.
-    internal static readonly Color Background = Color.Black;
-    internal static readonly Color Surface = Color.FromArgb(0x12, 0x10, 0x0c);
-    internal static readonly Color Button = Color.FromArgb(0x21, 0x1f, 0x1b);
-    internal static readonly Color Selection = Color.FromArgb(0x30, 0x29, 0x1f);
+    // Neutral player palette.
+    internal static readonly Color Background = Color.FromArgb(20,20,20);
+    internal static readonly Color Surface = Color.FromArgb(33,33,33);
+    internal static readonly Color Button = Color.FromArgb(49,49,49);
+    internal static readonly Color Selection = Color.FromArgb(72,72,72);
     internal static readonly Color Text = Color.FromArgb(0xee, 0xef, 0xf2);
-    internal static readonly Color Muted = Color.FromArgb(0x92, 0x99, 0xa3);
-    internal static readonly Color Gold = Color.FromArgb(0xd8, 0xc3, 0x9a);
-    internal static readonly Color GoldHover = Color.FromArgb(0xe8, 0xd8, 0xb7);
+    internal static readonly Color Muted = Color.FromArgb(188,188,188);
+    internal static readonly Color Accent = Color.FromArgb(230,230,230);
+    internal static readonly Color AccentHover = Color.FromArgb(255,255,255);
 }
 
 internal sealed class UpdateProgress : Control {
@@ -138,7 +138,7 @@ internal sealed class UpdateProgress : Control {
     }
     protected override void OnPaint(PaintEventArgs e) {
         e.Graphics.Clear(UpdateColors.Selection);
-        using (var brush = new SolidBrush(UpdateColors.Gold)) {
+        using (var brush = new SolidBrush(UpdateColors.Accent)) {
             if (Active && Value < 0) e.Graphics.FillRectangle(brush, position - 160, 0, 160, Height);
             else e.Graphics.FillRectangle(brush, 0, 0, Width * Math.Max(0, Math.Min(100, Value)) / 100, Height);
         }
@@ -153,7 +153,7 @@ internal sealed class UpdateButton : Button {
     protected override void OnMouseLeave(EventArgs e) { hover=false; Invalidate(); base.OnMouseLeave(e); }
     protected override void OnPaint(PaintEventArgs e) {
         Color background = !Enabled ? UpdateColors.Surface : !hover ? BackColor
-            : BackColor == UpdateColors.Gold ? UpdateColors.GoldHover : UpdateColors.Selection;
+            : BackColor == UpdateColors.Accent ? UpdateColors.AccentHover : UpdateColors.Selection;
         e.Graphics.Clear(background);
         TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Enabled ? ForeColor : UpdateColors.Muted,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
@@ -167,7 +167,7 @@ internal sealed class UpdateWindow : Form {
     private readonly string root, config, work, log;
     private readonly bool english;
     private readonly int playerPid;
-    private static readonly Color surface = UpdateColors.Surface, muted = UpdateColors.Muted, accent = UpdateColors.Gold;
+    private static readonly Color surface = UpdateColors.Surface, muted = UpdateColors.Muted, accent = UpdateColors.Accent;
     private readonly Label subtitle = new Label(), status = new Label(), hint = new Label(), playerInfo = new Label();
     private readonly Button playerTab = new UpdateButton(), componentsTab = new UpdateButton(), check = new UpdateButton(), install = new UpdateButton(), close = new UpdateButton(), details = new UpdateButton();
     private readonly Panel content = new Panel(), playerPanel = new Panel();
@@ -192,7 +192,7 @@ internal sealed class UpdateWindow : Form {
         version = UpdateData.Text(manifest, "buildVersion"); UpdateData.VersionOf(version);
         Text = T("mpv+ — Обновления", "mpv+ — Updates"); BackColor = UpdateColors.Background; ForeColor = UpdateColors.Text;
         Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96, 96);
-        ClientSize = new Size(820, 700); MinimumSize = new Size(740, 620); StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(800, 640); MinimumSize = new Size(740, 620); StartPosition = FormStartPosition.CenterScreen;
         try { Icon = new Icon(Path.Combine(config, "assets/mpv-monochrome.ico")); } catch { }
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28, 24, 28, 22), ColumnCount = 1, RowCount = 5 };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
@@ -200,8 +200,8 @@ internal sealed class UpdateWindow : Form {
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
         Controls.Add(layout);
         var heading = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, Padding = new Padding(0, 0, 0, 12) };
-        var title = new Label { Text = T("Обновления", "Updates"), Font = new Font("Segoe UI Semibold", 24), AutoSize = true, ForeColor = accent };
-        subtitle.Text = "mpv+ " + version + T("  ·  Плеер и компоненты в одном месте", "  ·  Your player and components in one place");
+        var title = new Label { Text = T("Обновления", "Updates"), Font = new Font("Segoe UI Semibold", 18), AutoSize = true, ForeColor = accent };
+        subtitle.Text = "mpv+ " + version + T("  ·  Плеер и компоненты", "  ·  Player and components");
         subtitle.ForeColor = muted; subtitle.AutoSize = true;
         heading.Controls.Add(title, 0, 0); heading.Controls.Add(subtitle, 0, 1); layout.Controls.Add(heading, 0, 0);
         var tabs = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
@@ -277,7 +277,7 @@ internal sealed class UpdateWindow : Form {
         ThreadPool.QueueUserWorkItem(delegate {
             Exception error = null;
             try { action(); if (cancelled) throw new OperationCanceledException(); } catch (Exception ex) { error = ex; try { File.AppendAllText(log, DateTime.Now.ToString("s") + " " + ex + Environment.NewLine); } catch { } }
-            UI(delegate { SetBusy(false, false); progressFile = null; if (error == null) done(); else { status.Text = cancelled ? T("Проверка отменена", "Check cancelled") : isInstall ? T("Не удалось завершить обновление", "Could not complete the update") : T("Не удалось проверить обновления", "Could not check for updates"); hint.Text = cancelled ? "" : error.Message; hint.ForeColor = Color.FromArgb(245, 174, 151); progress.Value = 0; progress.Invalidate(); } });
+            UI(delegate { SetBusy(false, false); progressFile = null; if (error == null) done(); else { status.Text = cancelled ? T("Проверка отменена", "Check cancelled") : isInstall ? T("Не удалось завершить обновление", "Could not complete the update") : T("Не удалось проверить обновления", "Could not check for updates"); hint.Text = cancelled ? "" : isInstall ? T("Откройте журнал и проверьте доступ к папке плеера.", "Check the log and permissions.") : T("Проверьте доступ к GitHub и повторите проверку.", "Check access to GitHub and try again."); hint.ForeColor = muted; progress.Value = 0; progress.Invalidate(); } });
         });
     }
     private void CheckUpdates() {

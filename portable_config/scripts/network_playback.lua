@@ -116,7 +116,7 @@ local function retain_failed_entry()
     return true
 end
 local function capture()
-    if not session or not session.active then return end
+    if not session or not session.active or session.ready==false then return end
     local time=mp.get_property_number('time-pos')
     if time then session.time=time end
     session.duration=mp.get_property_number('duration',session.duration)
@@ -127,6 +127,99 @@ local function capture()
     session.skipped_credits=ending.path==session.path and ending.id==session.id
     if session.skipped_credits then session.intentional_end=true end
 end
+local function indexed(path)
+    local stream=source.stream(path)
+    return stream and stream.index
+end
+local function unavailable(a)
+    if a.notified then return end
+    a.notified=true
+    status('failed')
+    mp.osd_message('',0)
+    failed_entry={id=a.id,idle=mp.get_property('idle','no'),force_window=mp.get_property('force-window','no'),torrent=true}
+    mp.set_property('idle','yes')
+    if failed_entry.force_window=='no' then mp.set_property('force-window','yes') end
+    mp.commandv('stop','keep-playlist')
+end
+-- Only probe an established stream after a long pause, a stall or an actual failure.
+local function recover(a,again)
+    local stream=source.request_stream(a.path)
+    if not stream or not stream.index or a.checked or not a.loaded then again(false);return end
+    a.checked=true
+    local function valid()
+        return session==a and not a.cancelled and opts.reconnect and
+            (pending==a or a.active and selected_id()==a.id)
+    end
+    local function request_json(url,body,done)
+        if url:find('%c') or url:find('"',1,true) or url:find('\\',1,true) then again(false);return end
+        local args={'curl','-q','--silent','--max-time','7','--connect-timeout','2','--max-filesize','1048576',
+            '--write-out','\n%{http_code}','--url',url}
+        if body then
+            args[#args+1]='-H';args[#args+1]='Content-Type: application/json'
+            args[#args+1]='--data';args[#args+1]=utils.format_json(body)
+        end
+        mp.command_native_async({name='subprocess',playback_only=false,capture_stdout=true,capture_stderr=true,
+            args=args},function(ok,result)
+            if not valid() then
+                if pending==a then cancel() end
+                return
+            end
+            local raw=ok and result and result.stdout or ''
+            local code=tonumber(raw:match('\n(%d%d%d)%s*$'))
+            local data=code==200 and utils.parse_json((raw:gsub('\n%d%d%d%s*$',''))) or nil
+            done(code,data)
+        end)
+    end
+    local function matches(data)
+        if type(data)~='table' or type(data.hash)~='string' or data.hash:lower()~=stream.hash then return false end
+        for _,file in ipairs(type(data.file_stats)=='table' and data.file_stats or {})do
+            if type(file)=='table' and tonumber(file.id)==stream.index then return true end
+        end
+        return false
+    end
+    request_json(stream.url,nil,function(code,data)
+        if code~=404 and code~=410 then
+            if data and type(data)=='table' and data.hash and not matches(data) then a.mismatch=true end
+            again(false);return
+        end
+        if a.added then again(false);return end
+        a.added=true
+        local url=network.request(stream):gsub('^(.+)/cache(.*)','%1/torrents%2',1)
+        request_json(url,{action='add',link='magnet:?xt=urn:btih:'..stream.hash,save=false},function(_,value)
+            if matches(value) then again(true);return end
+            request_json(stream.url,nil,function(_,verified)
+                if verified and not matches(verified) then a.mismatch=true end
+                again(matches(verified))
+            end)
+        end)
+    end)
+end
+local function replay(a)
+    local idx,item=entry_index(a.id)
+    if session~=a or not idx or item.filename~=a.path or selected_id()~=a.id or not a.active
+        or a.mismatch or a.cancelled or mp.get_property_bool('pause') then return end
+    capture()
+    a.tries=a.tries+1;a.stable=0;a.resume=true;a.stall=0;restarting=a
+    mp.commandv('playlist-play-index',idx,'yes')
+end
+mp.observe_property('pause','bool',function(_,paused)
+    local a=session
+    if not a or not a.loaded or not a.active or not opts.reconnect or not source.stream(a.path) then return end
+    if paused then
+        if mp.get_property_native('user-data/resume-choice-active') then return end
+        a.paused_at=mp.get_time()
+    elseif a.paused_at then
+        local elapsed=mp.get_time()-a.paused_at
+        a.paused_at=nil
+        if elapsed>=60 and a.tries<2 then
+            a.checked=nil;a.added=nil
+            recover(a,function(restored)if restored then replay(a) end end)
+        end
+    end
+end)
+
+
+
 mp.register_event('start-file',function(event)
     local path=mp.get_property('path','')
     if restarting and restarting.id==event.playlist_entry_id then
@@ -138,25 +231,34 @@ mp.register_event('start-file',function(event)
         cancel();session={id=id,path=path,time=0,tries=0,stable=0,loaded=false,followup=followup}
         mp.set_property_native('user-data/skip-finish',{})
     end
-    session.path=path;session.active=true
+    session.path=path;session.active=true;session.ready=false
+    mp.set_property_native('user-data/recover-entry',session.resume and session.id or nil)
     status('loading')
 end)
 mp.add_hook('on_load',70,function()
     if session and session.resume then
-        if session.seekable then mp.set_property('file-local-options/start',tostring(math.max(0,session.time-2))) end
+        if session.seekable then mp.set_property('file-local-options/start',tostring(math.max(0,session.time-(indexed(session.path) and 0 or 2)))) end
         mp.set_property_bool('pause',session.pause==true)
         session.resume=nil
     end
     apply_buffer()
 end)
-mp.register_event('file-loaded',function() if session then session.loaded=true;capture();status('playing') end end)
+mp.register_event('file-loaded',function() if session then session.loaded=true;session.ready=true;capture();status('playing') end end)
 mp.add_periodic_timer(1,function()
     if session and session.active then
         local previous=session.time;capture()
         if policy.network(session.path) then sample() end
+        if opts.reconnect and session.ready and not session.pause and not session.notified
+            and mp.get_property_bool('paused-for-cache') and indexed(session.path) then
+            session.stall=(session.stall or 0)+1
+            if session.stall==15 and session.tries<2 then
+                local a=session
+                recover(a,function()if mp.get_property_bool('paused-for-cache') then replay(a) end end)
+            elseif session.stall>=35 then unavailable(session) end
+        else session.stall=0 end
         if not session.pause and session.time>previous and session.time-previous<3 then
             session.stable=session.stable+session.time-previous
-            if session.stable>=60 then session.tries=0;session.stable=0 end
+            if session.stable>=60 then session.tries=0;session.stable=0;session.checked=nil;session.added=nil end
         end
     end
 end)
@@ -164,17 +266,21 @@ mp.add_hook('on_unload',90,capture)
 mp.register_event('end-file',function(event)
     if not session or session.id~=event.playlist_entry_id then return end
     session.active=false
-    local limit=session.loaded and 5 or 2
+    local limit=indexed(session.path) and 2 or session.loaded and 5 or 2
     local retryable=policy.retry(session,event.reason)
     if opts.reconnect and retryable and session.tries<limit then
         session.tries=session.tries+1;session.stable=0;pending=session;status('waiting')
         return
     end
     pending=nil
+    if retryable and session.loaded and indexed(session.path) and opts.reconnect then
+        unavailable(session)
+        return
+    end
     if retryable and (retain_failed_entry() or opts.reconnect) then
         status('failed')
         mp.osd_message(ui.text(failed_entry and 'Не удалось открыть следующий поток'
-            or 'Не удалось восстановить поток. Проверьте сеть или TorrServer.'),5)
+            or 'Не удалось восстановить поток. Проверьте сеть или торрент-сервер.'),5)
     else
         if session.loaded and not retryable and (event.reason=='eof' or session.skipped_credits) then
             local index=entry_index(session.id)
@@ -197,9 +303,19 @@ mp.add_hook('on_after_end_file',50,function(hook)
         if pending~=attempt or not opts.reconnect or not index or item.filename~=attempt.path or (selected and selected~=attempt.id) then
             cancel();return
         end
+        recover(attempt,function()
+        if pending~=attempt then return end
+        local current,entry=entry_index(attempt.id)
+        local chosen=selected_id()
+        if not current or entry.filename~=attempt.path or chosen and chosen~=attempt.id then cancel();return end
+        index=current
+        if attempt.mismatch then
+            unavailable(attempt);cancel(true);return
+        end
         pending=nil;restarting=attempt;attempt.resume=true
         mp.commandv('playlist-play-index',index,'yes')
         mp.remove_key_binding('cancel-reconnect');release_hook()
+        end)
     end)
 end)
 mp.observe_property('playlist-pos','number',function()
@@ -211,6 +327,16 @@ mp.observe_property('playlist','native',function()
 end)
 mp.observe_property('idle-active','bool',function(_,idle)
     if not idle or not failed_entry then return end
+    if failed_entry.torrent then
+        local en=ui.language()=='en'
+        mp.commandv('script-message-to','uosc','open-menu',utils.format_json({type='network-open-error',
+            title=en and 'Torrent unavailable' or 'Раздача недоступна',items={
+                {title=en and 'Retry' or 'Повторить открытие',value={'script-message-to','network_playback','retry-failed'}},
+                {title=en and 'Open torrents' or 'Открыть раздачи',value={'script-binding','torrserver_loader/torr_open'}},
+                {title=en and 'Connection settings' or 'Настроить подключение',value={'script-message-to','player_maintenance','configure'}}}}))
+        return
+    end
+
     mp.commandv('script-message-to','uosc','open-menu',utils.format_json({
         type='network-open-error',title=ui.text('Не удалось открыть следующий поток'),
         items={{title=ui.text('Повторить открытие'),value={'script-message-to','network_playback','retry-failed'}}},
@@ -297,7 +423,7 @@ local function menu()
             {title='Стандартный',hint='60 с · 256 МБ вперёд / 128 МБ назад',active=opts.buffer=='normal',value={'script-message-to','network_playback','buffer','normal'}},
             {title='Увеличенный',hint='180 с · 512 МБ вперёд / 256 МБ назад',active=opts.buffer=='large',value={'script-message-to','network_playback','buffer','large'}},
         }},
-        {title='Источник',hint=(torrent or loader) and 'TorrServer' or policy.network(path) and 'HTTP' or 'Файл',selectable=false},
+        {title='Источник',hint=(torrent or loader) and 'Торрент-сервер' or policy.network(path) and 'HTTP' or 'Файл',selectable=false},
         {title='Состояние',hint=state,selectable=false},
         {title='Запас видео',hint=number(player_time(cache,bitrate))..' '..ui.text('с'),selectable=false},
         {title='Буфер плеера',hint=number(cache['fw-bytes'] and cache['fw-bytes']/1048576,'%.1f')..' '..ui.text('МБ'),selectable=false},
@@ -315,9 +441,9 @@ local function menu()
         if context.path then items[#items+1]={title=ui.language()=='en' and 'File' or 'Файл',hint=context.path,selectable=false} end
     end
     if torrent or loader then
-        items[#items+1]={title='TorrServer',hint=stat.unavailable and 'Нет ответа' or stat.download_speed and 'Подключён' or 'Ожидание данных',selectable=false}
-        items[#items+1]={title='Кеш TorrServer',hint=number(megabytes(stat.filled),'%.1f')..' / '..number(megabytes(stat.capacity),'%.1f')..' '..ui.text('МБ'),selectable=false}
-        items[#items+1]={title='Загрузка TorrServer',hint=number(stat.download_speed and stat.download_speed*8/1000000,'%.1f')..' Мбит/с',selectable=false}
+        items[#items+1]={title='Торрент-сервер',hint=stat.unavailable and 'Нет ответа' or stat.download_speed and 'Подключён' or 'Ожидание данных',selectable=false}
+        items[#items+1]={title='Кеш сервера',hint=number(megabytes(stat.filled),'%.1f')..' / '..number(megabytes(stat.capacity),'%.1f')..' '..ui.text('МБ'),selectable=false}
+        items[#items+1]={title='Загрузка на сервере',hint=number(stat.download_speed and stat.download_speed*8/1000000,'%.1f')..' Мбит/с',selectable=false}
         local active,total,seeders=stat.active_peers,stat.total_peers,stat.connected_seeders
         if loader then
             local a,t,s=tostring(loader.peers or ''):match('^(%d+)%s*/%s*(%d+)%s*·%s*(%d+)$')
@@ -339,7 +465,7 @@ local function menu()
     end
     if pending then items[#items+1]={title='Отменить восстановление',value={'script-binding','network_playback/cancel'}} end
     return {type='network-playback',title='Сеть и буфер',keep_open=true,items=items,
-        footnote='Изменения действуют сразу. Кеш TorrServer и буфер плеера работают отдельно; перемотка вне сохранённого диапазона требует загрузки.'}
+        footnote='Изменения действуют сразу. Кеш сервера и буфер плеера работают отдельно; перемотка вне сохранённого диапазона требует загрузки.'}
 end
 local function update_menu() if diagnostics then mp.commandv('script-message-to','uosc','update-menu',utils.format_json(menu())) end end
 local panel=hud.new(ui)

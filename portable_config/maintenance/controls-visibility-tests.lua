@@ -36,6 +36,12 @@ return function(path)
         bindings.controls_menu();assert(menus[1].title=='Панель плеера'and menus[1].items[1].title=='Не скрывать нижнюю панель'and menus[1].items[1].hint=='ВЫКЛ')
         bindings.size_menu()
         assert(menus[#menus].items[3].active and props['user-data/player-ui/interface-scale']==1)
+        for _,id in ipairs({'plain','glass'}) do
+            messages['icon-style'](id)
+            messages['icon-style']('unknown')
+            dofile(path('scripts/player_ui.lua'))
+            assert(props['user-data/player-ui/icon-style']==id,'Remember theme on restart')
+        end
         messages['interface-size']('130')
         assert(props['user-data/player-ui/interface-scale']==1.3
             and files['script-opts/player_ui.conf']:find('interface_size=130',1,true),'Apply and save interface size')

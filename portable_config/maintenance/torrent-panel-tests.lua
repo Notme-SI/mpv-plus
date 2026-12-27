@@ -32,16 +32,16 @@ return function(path)
             end,
         }
         local instance=panel.new({language=function() return 'ru' end})
-        assert(instance.show(message) and overlay.visible)
+        assert(instance.show(message) and overlay.visible and props['user-data/torrent-buffer-visible'])
         assert(overlay.data:find('\\1a&HAD&\\p4}',1,true) and overlay.data:find('97.5 Мбит/с',1,true)
             and overlay.data:find('0.10 / 0.10 ГБ',1,true) and not overlay.data:find('16 / 41',1,true),
             'The configured ordinary fallback uses the ring and excludes detailed counters')
         assert(props['user-data/torrserver-loading'].file==parsed.file,'Share the full original loader statistics')
         props['user-data/network-buffering']={managed=true}
-        observers['user-data/network-buffering']();assert(not overlay.visible,'Only the unified full panel draws while network diagnostics owns it')
+        observers['user-data/network-buffering']();assert(not overlay.visible and not props['user-data/torrent-buffer-visible'],'Only the unified full panel draws while network diagnostics owns it')
         props['user-data/network-buffering']={managed=false}
         instance.show(message);assert(timers[1].dead,'New statistics reset expiry')
-        timers[2].callback();assert(not overlay.visible,'Panel expires when buffering stops')
+        timers[2].callback();assert(not overlay.visible and not props['user-data/torrent-buffer-visible'],'Panel expires when buffering stops')
         assert(not props['user-data/torrserver-loading'].file,'Expired loader data cannot leak into another file')
         instance.show(message);events['end-file']();assert(not overlay.visible,'No stale stats on next episode')
     end,debug.traceback)

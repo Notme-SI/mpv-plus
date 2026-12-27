@@ -19,21 +19,28 @@ function M.parse(message)
 end
 function M.new(ui)
     local panel=buffering.new(ui)
-    local value,timer
+    local value,timer,visible
+    local function claim(active)
+        if visible==active then return end
+        visible=active
+        mp.set_property_native('user-data/torrent-buffer-visible',active)
+    end
     local function hide()
-        value=nil;panel.hide()
+        value=nil;panel.hide();claim(false)
         mp.set_property_native('user-data/torrserver-loading',{})
         if timer then timer:kill();timer=nil end
     end
     local function draw()
         -- The network extension owns the loading panel while this stream is
         -- open. Keep the standalone loader panel as a fallback before launch.
-        if not value or mp.get_property_native('user-data/network-buffering',{}).managed then panel.hide();return end
+        if not value or mp.get_property_native('user-data/network-buffering',{}).managed then panel.hide();claim(false);return end
+        local show=mp.get_property_native('user-data/player-ui/buffer-visible',false)
+        claim(show)
         panel.draw({
             reason=buffering.loader_reason(value) or 'opening', torrent=true, loader=value,
             icon_style=mp.get_property_native('user-data/player-ui/icon-style','glass'),
             interface_scale=mp.get_property_native('user-data/player-ui/interface-scale',1),
-            show_buffer=mp.get_property_native('user-data/player-ui/buffer-visible',false),
+            show_buffer=show,
             show_statistics=mp.get_property_native('user-data/player-ui/statistics-visible',false),
         })
     end

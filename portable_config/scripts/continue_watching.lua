@@ -18,7 +18,7 @@ local pending, offer_id = nil, 0
 local saved_start
 local native_resume_suspended = false
 local selected_entry
-local offer_seconds = 10
+local explicit_open
 local progress_gate = 'user-data/lampa-resume-pending'
 local token = mp.get_opt('mpv_plus_lampa_progress_token')
 local status_prefix = type(token)=='string' and token:match('^lampa%-progress%-%w+$') and '['..token..'] '
@@ -109,35 +109,20 @@ local function watch_later_name(value)
 end
 
 local function hide_offer()
-    mp.set_property_native('user-data/resume-prompt',nil)
-    if pending and pending.timer then pending.timer:kill() end
+    if pending then mp.commandv('script-message-to','uosc','close-menu','resume-choice') end
 end
-
-local function expire_offer()
-    hide_offer()
-    if pending and pending.lampa then mp.set_property_native(progress_gate,'write') end
-    pending=nil
-end
-
-local function update_offer()
-    local entry=pending
-    if not entry or not loaded then return end
-    local time=mp.get_property_number('time-pos',0)
-    if time>=entry.pos-0.1 then expire_offer();return end
-    if entry.accepted then return end
-    if not entry.timer then
-        entry.timer=mp.add_timeout(offer_seconds,expire_offer)
-        entry.timer:stop()
-        mp.set_property_native('user-data/resume-prompt',{id=entry.id,time=clock(mp.format_time(entry.pos))})
+local function offer(entry)
+    local function choice(title,action)
+        return {title=title,value={'script-message-to','continue_watching',action,tostring(entry.id)}}
     end
-    if mp.get_property_bool('pause') or mp.get_property_bool('core-idle')
-        or mp.get_property_bool('paused-for-cache') or mp.get_property_bool('seeking') then
-        entry.timer:stop()
-    elseif not entry.timer:is_enabled() then
-        entry.timer:resume()
-    end
+    local en=ui.language()=='en'
+    mp.commandv('script-message-to','uosc','open-menu',utils.format_json({
+        type='resume-choice',title=en and 'Resume playback?' or 'Продолжить просмотр?',
+        selected_index=1,items={
+            choice((en and 'Resume at ' or 'Продолжить с ')..clock(mp.format_time(entry.pos)),'accept-resume'),
+            choice(en and 'From the beginning' or 'С начала','restart-video')
+        }}))
 end
-
 -- mpv applies watch-later before its per-entry options. Read the local
 -- position first so even an explicit playlist start of the same value wins.
 mp.add_hook('on_before_start_file',60,function()
@@ -180,65 +165,86 @@ mp.add_hook('on_after_end_file',60,function()
     native_resume_suspended=false
     saved_start=nil
 end)
-local function offered_external_start(item)
-    if not item or item.id~=selected_entry or not status_prefix then return end
-    local status=mp.get_property('options/term-status-msg','')
-    if status~=status_prefix..'${=time-pos}|${=duration}|${path}' then return end
-    local entry=lampa.resume_entry(item.filename)
-    local start=tonumber(mp.get_property('options/start'))
-    if not entry or not start or start<1 or start>=math.huge then return end
-    -- Older Desktop bridges use this exact status line and generate --start
-    -- solely from Timeline. A newer bridge may provide the exact intent.
-    if entry.resume~=nil and (type(entry.resume)~='number' or math.abs(entry.resume-start)>.001) then return end
-    return start,status
+local function seconds(text)
+    if tonumber(text) then return tonumber(text) end
+    local h,m,s=text:match('^(%d+):(%d+):([%d.]+)$')
+    if not h then m,s=text:match('^(%d+):([%d.]+)$');h=0 end
+    if tonumber(s) then return h*3600+m*60+s end
 end
 mp.add_hook('on_preloaded',60,function()
     local saved=saved_start
     saved_start=nil
+    local path=mp.get_property('path','')
+    local direct=explicit_open
+    explicit_open=nil
+    if direct==path or mp.get_property_native('user-data/recover-entry')==entry_id then return end
     if not mp.get_property_bool('seekable') or mp.get_property_bool('partially-seekable') then return end
     local duration=mp.get_property_number('duration')
-    local index=mp.get_property_number('playlist-pos',-1)+1
-    local item=mp.get_property_native('playlist',{})[index]
-    local position,status=offered_external_start(item)
-    if position and duration and position<duration-3 then
-        -- Both options are per file. Siblings and subsequent loadfile calls
-        -- keep their own positions and ordinary progress reporting.
-        local gate='${?'..progress_gate..'==write:'..status..'}'
-        if not mp.set_property('file-local-options/term-status-msg',gate) then return end
-        if not mp.set_property('file-local-options/start','none') then return end
-        mp.set_property_native(progress_gate,'hold')
-        saved={pos=position,entry_id=item.id,lampa=true}
-    elseif not saved or not mp.get_property_bool('resume-playback',true) or mp.get_property('options/start','none')~='none' then
-        return
+    local start=seconds(mp.get_property('options/start','none'))
+    -- A global launch offset belongs to the original item, not the next episode.
+    if start and selected_entry~=entry_id and not mp.get_property_bool('option-info/start/set-locally') then
+        mp.set_property('file-local-options/start','none')
+        start=nil
     end
-    if not duration or duration-saved.pos<3 then return end
+    local fragment=path:match('^https?://.-#t=([%d.:]+)$')
+    local position=start or saved and saved.entry_id==entry_id and saved.pos
+        or lampa.timeline(path) or fragment and seconds(fragment)
+    if not position or position<1 or not duration or position>=duration-3 then return end
+    if not mp.set_property('file-local-options/start','none') then return end
+    local status=mp.get_property('options/term-status-msg','')
+    local gated=status_prefix and status:sub(1,#status_prefix)==status_prefix
+    if gated then
+        mp.set_property_native(progress_gate,'hold')
+        mp.set_property('file-local-options/term-status-msg','${?'..progress_gate..'==write:'..status..'}')
+    end
     offer_id=offer_id+1
-    saved.id=offer_id
-    pending=saved
+    mp.set_property_native('user-data/resume-choice-active',true)
+    pending={id=offer_id,pos=position,entry_id=entry_id,lampa=gated,paused=mp.get_property_bool('pause',false)}
+    mp.set_property_bool('pause',true)
 end)
 mp.register_event('file-loaded',function()
     loaded=true
-    update_offer()
+    if pending then offer(pending) end
 end)
-for _,name in ipairs({'time-pos','pause','core-idle','paused-for-cache','seeking'}) do
-    mp.observe_property(name,'native',update_offer)
-end
-
-local function accept_offer(serial)
-    local entry=pending
-    if not loaded or not entry or entry.accepted or entry.id~=tonumber(serial) or entry.entry_id~=entry_id then return end
-    if mp.commandv('seek',tostring(entry.pos),'absolute','exact') then
-        entry.accepted=true
-        hide_offer()
+mp.observe_property('pause','bool',function(_,paused)
+    if pending and loaded and paused==false then
+        mp.set_property_bool('pause',true)
+        offer(pending)
     end
+end)
+local function accept_offer(serial,reset)
+    local entry=pending
+    if not loaded or not entry or entry.id~=tonumber(serial) or entry.entry_id~=entry_id then return end
+    if (not reset or mp.get_property_number('time-pos',0)>.1) and not mp.commandv('seek',tostring(reset and 0 or entry.pos),'absolute','exact') then
+        offer(entry);return
+    end
+    hide_offer()
+    pending=nil
+    if entry.lampa then
+        if reset then mp.set_property_native(progress_gate,'write')
+        else
+            local function ready()
+                if not mp.get_property_bool('seeking') and mp.get_property_number('time-pos',0)>=entry.pos-.1 then
+                    mp.set_property_native(progress_gate,'write')
+                    mp.unobserve_property(ready)
+                elseif entry_id~=entry.entry_id or not loaded then mp.unobserve_property(ready) end
+            end
+            mp.observe_property('time-pos','number',ready)
+            mp.observe_property('seeking','bool',ready)
+        end
+    end
+    mp.set_property_bool('pause',entry.paused)
+    mp.set_property_native('user-data/resume-choice-active',nil)
 end
-mp.register_script_message('accept-resume',accept_offer)
+mp.register_script_message('accept-resume',function(id)accept_offer(id,false)end)
+mp.register_script_message('restart-video',function(id)accept_offer(id,true)end)
 mp.add_hook('on_unload',80,function()
     local entry=pending
     -- mpv can print a final status line after this hook. Leave an unresolved
     -- offer's per-file status line gated until the options are restored.
     hide_offer()
     pending=nil
+    if entry then mp.set_property_bool("pause",entry.paused);mp.set_property_native("user-data/resume-choice-active",nil) end
     -- The old watch-later entry is still on disk during the offer.
     if not entry or mp.get_property_number('time-pos',0)>=entry.pos-0.1 then save_position() end
 end)
@@ -288,5 +294,6 @@ mp.register_script_message('open', function(index)
         else mp.commandv('seek',tostring(entry.pos),'absolute','exact') end
         return
     end
+    explicit_open=entry.path
     mp.command_native({'loadfile',entry.path,'replace',-1,{start=tostring(entry.pos)}})
 end)

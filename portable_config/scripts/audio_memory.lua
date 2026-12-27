@@ -65,8 +65,8 @@ mp.observe_property('aid','number',function(_,aid)
 end)
 local function menu_data()
     local chosen=key and data.series[key]
-    return {type='audio-memory',title='Озвучка сериала',keep_open=true,items={
-        {title='Запоминать выбранную озвучку',hint=data.enabled~=false and 'ВКЛ' or 'ВЫКЛ',
+    return {type='audio-memory',title='Дубляж сериала',keep_open=true,items={
+        {title='Запоминать выбранный дубляж',hint=data.enabled~=false and 'ВКЛ' or 'ВЫКЛ',
          value={'script-binding','audio_memory/toggle'}},
         {title=chosen and ('Сохранено: '..chosen.title) or 'Выбор ещё не сохранён',selectable=false},
         {title='Забыть выбор для этого сериала',selectable=chosen~=nil,value={'script-binding','audio_memory/forget'}},

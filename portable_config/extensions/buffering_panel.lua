@@ -150,6 +150,22 @@ local function ring(ass,x,y,radius,thickness,color,opacity,start,sweep)
     ass:draw_stop()
 end
 
+-- The player, network HUD and standalone torrent loader share this indicator.
+function M.indicator(w,h,factor,skin)
+    local scale=math.min(2,math.max(1,h/720))*(factor or 1)
+    return {w=w,h=h,scale=scale,radius=math.min(22*scale,h*.12,w*.12),
+        foreground=skin.foreground or 'FFFFFF',accent=skin.accent or '9AC3D8',
+        motion=math.max(0,math.min(1,(tonumber(skin.animation_duration) or 100)/100))}
+end
+function M.track(ass,f)
+    ring(ass,f.w/2,f.h/2,f.radius+1.5*f.scale,6*f.scale,'000000',.45,0,2*math.pi)
+    ring(ass,f.w/2,f.h/2,f.radius,3*f.scale,f.foreground,.32,0,2*math.pi)
+end
+function M.arc(ass,f)
+    local phase=f.motion>0 and mp.get_time and mp.get_time()*4.6*f.motion or .25
+    ring(ass,f.w/2,f.h/2,f.radius,3*f.scale,f.accent,1,phase,1.75)
+end
+
 function M.new(ui)
     local metrics=measure.new()
     local assdraw=require 'mp.assdraw'
@@ -191,10 +207,7 @@ function M.new(ui)
         if not frame then return end
         local f=frame
         local ass=assdraw.ass_new()
-        if f.radius then
-            local phase=f.animate and mp.get_time()*4.6*f.motion or .25
-            ring(ass,f.w/2,f.h/2,f.radius,3*f.scale,f.accent,1,phase,1.75)
-        end
+        if f.radius then M.arc(ass,f) end
         overlay.res_x,overlay.res_y=f.w,f.h
         overlay.data=f.radius and f.static..'\n'..ass.text or f.static
         overlay:update()
@@ -206,9 +219,9 @@ function M.new(ui)
             hide_frame();return
         end
         local en=ui.language()=='en'
-        local scale=math.min(2,math.max(1,h/720))*(data.interface_scale or 1)
         local skin=mp.get_property_native and mp.get_property_native('user-data/uosc/loading-style',{}) or {}
-        local foreground,accent=skin.foreground or 'FFFFFF',skin.accent or '9AC3D8'
+        local indicator=M.indicator(w,h,data.interface_scale,skin)
+        local scale,foreground,accent=indicator.scale,indicator.foreground,indicator.accent
         local asstext=assdraw.ass_new()
         local function width(value,size) return metrics.width(value,size*scale,font) end
         local function text(value,x,y,size,limit,align,color,alpha)
@@ -220,7 +233,7 @@ function M.new(ui)
 
         local download,cache,groups=readings(data,en)
         if not (data.show_buffer or groups) then hide_frame();return end
-        local radius=math.min(22*scale,h*.12)
+        local radius=indicator.radius
         local buffer=cache and ((en and 'Buffer ' or 'Буфер ')..cache)
         local right,top=math.min(16*scale,w*.04),math.min(46*scale,h*.1)
         local maximum=math.min(292*scale,w-2*right)
@@ -231,8 +244,7 @@ function M.new(ui)
         local x=w-right-maximum
         local center_limit=groups and math.max(0,2*(x-w/2-5*scale)) or w-24*scale
         if data.show_buffer then
-            ring(asstext,w/2,h/2,radius+1.5*scale,6*scale,'000000',.45,0,2*math.pi)
-            ring(asstext,w/2,h/2,radius,3*scale,foreground,.32,0,2*math.pi)
+            M.track(asstext,indicator)
             local y=h/2+radius+9*scale
             if download then
                 text(download,w/2,y,21,center_limit,8)
@@ -295,9 +307,10 @@ function M.new(ui)
                 text(('%d–%d / %d'):format(scroll+1,math.min(#lines,scroll+visible),#lines),r,y,13,usable,9,accent)
             end
         end
-        local motion=math.min(1,(tonumber(skin.animation_duration) or 100)/100)
-        local animate=data.show_buffer and mp.get_time and mp.add_periodic_timer and motion>0
-        frame={static=asstext.text,w=w,h=h,scale=scale,radius=data.show_buffer and radius,accent=accent,animate=animate,motion=motion}
+        local animate=data.show_buffer and mp.get_time and mp.add_periodic_timer and indicator.motion>0
+        frame=indicator
+        frame.static=asstext.text
+        if not data.show_buffer then frame.radius=nil end
         if animate and not timer then timer=mp.add_periodic_timer(1/24,paint)
         elseif not animate and timer then timer:kill();timer=nil end
         paint()

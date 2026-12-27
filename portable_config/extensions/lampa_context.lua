@@ -174,6 +174,16 @@ local function sanitize(value)
 end
 -- Resume commands are narrower than display metadata. Follow only a unique
 -- entry for the exact online series URL, without TorrServer URL equivalence.
+function M.timeline(path)
+    local found
+    for _,entry in ipairs(read())do
+        if type(entry)=='table' and entry.url==path then
+            if found then return end
+            found=entry
+        end
+    end
+    return found and tonumber(found.resume)
+end
 function M.resume_entry(path)
     if not path:match('^https?://') or source.stream(path) then return end
     local matched

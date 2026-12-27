@@ -106,6 +106,7 @@ function M.menu(data)
         if kind=='menu' then
             local binding=(type(node.value)=='table' and node.value[1]=='script-binding' and node.value[2])
                 or (type(node.value)=='string' and node.value:match('^script%-binding%s+(.+)$'))
+            if node.items and node.title=='Озвучка' then copy.title=M.text('Дубляж') end
             if binding=='upscale/menu' then copy.title=M.text('Улучшение изображения') end
             if binding=='player_ui/controls_menu' then copy.title=M.text('Панель плеера') end
         end
@@ -168,8 +169,52 @@ function M.menu(data)
         if not has(result,'player_maintenance/menu') then
             table.insert(result.items,math.max(1,#result.items),{title=M.language()=='en' and 'Maintenance' or 'Обслуживание',value={'script-binding','player_maintenance/menu'}})
         end
-        if not has(result,'component_updates/menu') then
-            table.insert(result.items,math.max(1,#result.items),{title=M.text('Обновления компонентов'),value={'script-binding','component_updates/menu'}})
+        -- Preserve personal menus. Older profiles still use the server brand.
+        for _,group in ipairs(result.items) do
+            if group.items and has(group,'torrserver_loader/torr_open') and
+                (group.title=='TorrServer' or group.title=='CrabServer' or group.title==M.text('Торрент-сервер')) then
+                group.title=M.text('Торрент-сервер')
+                local configured=false
+                for _,item in ipairs(group.items) do
+                    if has(item,'torrserver_loader/torr_open') then
+                        item.title=M.text('Раздачи')
+                        item.icon='cloud'
+                    end
+                    local cmd=type(item.value)=='table' and table.concat(item.value,' ') or item.value
+                    if cmd=='script-message-to player_maintenance configure' then configured=true end
+                end
+                if not configured then
+                    group.items[#group.items+1]={title=M.text('Настроить подключение'),
+                        value={'script-message-to','player_maintenance','configure'}}
+                end
+            elseif group.items and group.title==M.text('Окно') then
+                if not has(group,'window_state/next-monitor') then
+                    group.items[#group.items+1]={title=M.text('На следующий монитор'),value={'script-binding','window_state/next-monitor'}}
+                end
+                for _,item in ipairs(group.items) do
+                    if has(item,'window_state/next-monitor') then
+                        if mp.get_property_bool('fullscreen',false) then
+                            item.hint=item.hint or 'ALT+M'
+                        else
+                            item.title=M.language()=='en' and 'How to move the window' or 'Как перенести окно'
+                            item.hint='Win + Shift + ← / →'
+                        end
+                    end
+                end
+            end
+        end
+        -- Component updates remain available in Maintenance.
+        local icons={['script-binding uosc/playlist']='list_alt',['script-binding uosc/open-file']='local_movies',
+            ['script-binding network_playback/menu']='speed',['script-binding player_maintenance/menu']='more_horiz',
+            ['script-binding theintrodb/theintrodb-toggle-ui']='skip_next',quit='close'}
+        for _,item in ipairs(result.items) do
+            local command=type(item.value)=='table' and table.concat(item.value,' ') or item.value
+            if not item.items then item.icon=item.icon or icons[command] end
+            if command=='cycle pause' then
+                local paused=mp.get_property_bool('pause',false)
+                item.title=M.language()=='en' and (paused and 'Resume' or 'Pause') or (paused and 'Продолжить просмотр' or 'Пауза')
+                item.icon=paused and 'play_arrow' or 'pause'
+            end
         end
         -- Keep the menu name aligned with the actual feature: it now covers
         -- intro, recap, credits and automatic-skip preferences.

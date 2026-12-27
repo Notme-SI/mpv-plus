@@ -96,7 +96,7 @@ local function check()
             local ok_center,result=pcall(indicator.render,indicator)
             cursor.zone=zone
             assert(ok_center and result and result.text:find('\\1c&H161616&',1,true) and #clicks==3,'Paused video has three clickable transport controls')
-            local _,discs=result.text:gsub('\\1c&Hf4f4f4&','')
+            local _,discs=result.text:gsub('\\1c&Hbebebe&','')
             assert(discs==3,'Previous, next and play use the same light disc and dark symbol')
             mp.set_property_bool('pause',true);clicks[3]()
             assert(not mp.get_property_bool('pause'),'Clicking the center control resumes playback')

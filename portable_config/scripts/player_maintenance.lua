@@ -12,7 +12,7 @@ local function version()
             if value then return value end
         end
     end
-    return '1.3.9'
+    return '1.3.10'
 end
 local function show()
     local items={
@@ -20,7 +20,7 @@ local function show()
         {title=text('Обновить mpv+','Update mpv+'),value={'script-message-to','component_updates','player'}},
         {title=text('Обновления компонентов','Component updates'),value={'script-binding','component_updates/menu'}},
         {title=text(busy and 'Создаём резервную копию…' or 'Создать резервную копию',busy and 'Creating backup…' or 'Create backup'),selectable=not busy,value={'script-message-to','player_maintenance','backup'}},
-        {title=text('Настроить TorrServer','Configure TorrServer'),value={'script-message-to','player_maintenance','configure'}},
+        {title=text('Торрент-сервер','Torrent server'),hint=text('Подключение','Connection'),value={'script-message-to','player_maintenance','configure'}},
         {title=text('Открыть инструкцию','Open guide'),value={'script-message-to','player_maintenance','guide'}},
     }
     mp.commandv('script-message-to','uosc','open-menu',utils.format_json({type='player-maintenance',title=text('Обслуживание','Maintenance'),items=items,keep_open=true}))

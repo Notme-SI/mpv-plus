@@ -71,9 +71,9 @@ local function ask(q,label,done,first)
                 return done(type(data.items)=='table' and data.items or {})
             end
             if type(data.items)~='table' then
-                local err={http401='Проверьте логин и пароль TorrServer',metadata='Не получен список файлов раздачи',
-                    insecure='Для авторизации TorrServer нужен HTTPS',invalid='Повреждённый файл субтитров'}
-                return finish(err[data.error] or ((q.action=='search' and 'Lampac' or 'TorrServer')..': запрос не выполнен'))
+                local err={http401='Проверьте логин и пароль торрент-сервера',metadata='Не получен список файлов раздачи',
+                    insecure='Для авторизации на торрент-сервере нужен HTTPS',invalid='Повреждённый файл субтитров'}
+                return finish(err[data.error] or ((q.action=='search' and 'Lampac' or 'Торрент-сервер')..': запрос не выполнен'))
             end
             done(data.items)
         end)

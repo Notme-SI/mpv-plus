@@ -32,7 +32,7 @@ local function menu()
         end
         return out
     end
-    items[1]={title='Озвучка по умолчанию',items=choices(audio,'audio')}
+    items[1]={title='Дубляж по умолчанию',items=choices(audio,'audio')}
     items[2]={title='Субтитры по умолчанию',items=choices(subs,'subtitles')}
     return {type='language-defaults',title='Языки по умолчанию',keep_open=true,items=items}
 end

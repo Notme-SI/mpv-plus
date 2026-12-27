@@ -8,7 +8,10 @@ return function(script_directory)
     local preset='menu,command:cloud:script-binding torrserver_loader/torr_open?TorrServer,playlist,space,speed:0.9,space,audio,subtitles,button:theintrodb,cycle:pin_off:ontop:no/yes=push_pin!?Поверх всех окон,fullscreen'
     local previous=preset:gsub('cycle:pin_off:ontop:no/yes=push_pin!', 'cycle:window_normal:ontop:no/yes=window_on_top!')
     local legacy='play-pause?Пауза/Воспроизвести,menu,command:cloud:script-binding torrserver_loader/torr_open?TorrServer,subtitles,audio,button:theintrodb,space,speed:0.9,space,prev,playlist,next,toggle:push_pin:ontop?Поверх всех окон,fullscreen'
-    local function player_layout() return options.controls==preset or options.controls==previous or options.controls==legacy end
+    local function player_layout()
+        local layout=(options.controls or ''):gsub('torr_open%?Раздачи,','torr_open?TorrServer,')
+        return layout==preset or layout==previous or layout==legacy
+    end
     local function controls_height() return round((options.controls_size+2)*state.scale) end
     local theme
     local function play_radius()
@@ -64,6 +67,9 @@ return function(script_directory)
             if name=='subtitles' then
                 opts=opts or {}
                 return surface.caption(self,x,y,size,opts.color or 'ffffff',opts.opacity or 1,opts.clip)
+            end
+            if type(name)=='string' and name:match('^volume_') and theme and opts and not opts.color then
+                opts.color=theme.ink();opts.border=0
             end
             if not glyphs[name] then return icon(self,x,y,size,name,opts) end
             opts=opts or {}
@@ -317,9 +323,7 @@ return function(script_directory)
                 local hover=command and get_point_to_rectangle_proximity(cursor,box)<=0
                 if command then cursor:zone('primary_click',box,command) end
                 local opacity=not command and .35 or hover and 1 or .92
-                local background=r*.90
-                theme.panel(ass,{ax=cx-background,ay=y-background,bx=cx+background,by=y+background},opacity,background,hover,true)
-                theme.transport(ass,cx,y,r,icon,opacity)
+                theme.transport(ass,cx,y,hover and r*1.06 or r,icon,opacity)
             end
             if navigation then
                 button(x-step,radius*.7,'arrow_back_ios',state.playlist_pos>1 and function()mp.commandv('playlist-prev','weak')end)
@@ -330,23 +334,25 @@ return function(script_directory)
         end
     end)
     extend('BufferingIndicator',function(BufferingIndicator)
-        local loading
+        local hud=dofile(root..'/extensions/buffering_panel.lua')
+        local loading,fallback
         mp.observe_property('user-data/network-buffering/active','bool',function(_,value)
             loading=value
             request_render()
         end)
+        mp.observe_property('user-data/torrent-buffer-visible','bool',function(_,value)
+            fallback=value
+            request_render()
+        end)
         function BufferingIndicator:render()
-            if loading then return end
-            local ass,s=assdraw.ass_new(),state.scale
-            local x,y=display.width/2,display.height/2
-            local radius=math.min(19*s,display.width*.08,math.max(12,display.height*.025))
-            if radius<=0 then return end
-            local visibility=Elements.curtain.opacity>0 and .42 or .95
-            local background=radius*.90
-            theme.panel(ass,{ax=x-background,ay=y-background,bx=x+background,by=y+background},visibility,background,false)
-            local motion=math.min(1,options.animation_duration/100)
-            ass:icon(x,y,radius*1.35,'loader',{color='ffffff',opacity=visibility,rotate=motion>0 and -(mp.get_time()*210*motion)%360 or 0})
-            if motion>0 then request_render() end
+            if loading or fallback or display.width<160 or display.height<120 then return end
+            local ass=assdraw.ass_new()
+            local indicator=hud.indicator(display.width,display.height,
+                mp.get_property_native('user-data/player-ui/interface-scale',1),
+                mp.get_property_native('user-data/uosc/loading-style',{}))
+            hud.track(ass,indicator)
+            hud.arc(ass,indicator)
+            if indicator.motion>0 then request_render() end
             return ass
         end
     end)
@@ -401,8 +407,8 @@ return function(script_directory)
                 local width=math.min(gutter-4*s,text_size+13*s)
                 if width<text_size then return end
                 local radius=(size+6*s)/2
-                theme.panel(ass,{ax=x-width/2,ay=y-radius,bx=x+width/2,by=y+radius},opacity,radius)
-                ass:txt(x,y,5,label,{size=size,color='ffffff',opacity=opacity})
+                theme.control(ass,{ax=x-width/2,ay=y-radius,bx=x+width/2,by=y+radius},opacity,radius)
+                ass:txt(x,y,5,label,{size=size,color=theme.ink(),opacity=opacity})
             end
             local left_x,right_x=self:clock_centers(ax,bx)
             clock_chip(left_x,ax-self.ax,left)
@@ -553,12 +559,12 @@ return function(script_directory)
             local ass=assdraw.ass_new()
             local hover=get_point_to_rectangle_proximity(cursor,box)<=0
             local grouped=self.anchor_id=='controls' and Elements:v('controls','player_layout')
-            theme.panel(ass,box,opacity,height/2,hover)
-            ass:txt(cx,cy-4*s,5,text,{size=size,color='ffffff',border=0,border_color='000000',opacity=opacity})
+            theme.control(ass,box,opacity,height/2,hover)
+            ass:txt(cx,cy-4*s,5,text,{size=size,color=theme.ink(),border=0,border_color='000000',opacity=opacity})
             for i=-3,3 do
                 local x=cx+i*7*s
                 local height=(i==0 and 5 or math.abs(i)==2 and 4 or 2.5)*s
-                ass:rect(x-0.5*s,cy+10*s-height,x+0.5*s,cy+10*s,{color='ffffff',opacity=(i==0 and 1 or 0.55)*opacity})
+                ass:rect(x-0.5*s,cy+10*s-height,x+0.5*s,cy+10*s,{color=theme.ink(),opacity=(i==0 and 1 or 0.55)*opacity})
             end
             if hover and not self.dragging then
                 theme.tooltip(ass,box,ui.text('Скорость'),ui.language()=='en' and 'Scroll' or 'Скролл',opacity,grouped)
@@ -597,9 +603,9 @@ return function(script_directory)
         local render=Volume.render
         function Volume:render()
             local original=render(self)
-            if not original or not theme.glass() then return original end
+            if not original then return end
             local ass=assdraw.ass_new()
-            theme.panel(ass,{ax=self.ax,ay=self.mute_ay,bx=self.bx,by=self.by},self:get_visibility(),self.size/2)
+            theme.control(ass,{ax=self.ax,ay=self.mute_ay,bx=self.bx,by=self.by},self:get_visibility(),self.size/2)
             -- A separate ASS stream starts with its own first event. Without a
             -- separator, the panel's (0,0) position also moves the speaker icon.
             ass:new_event()

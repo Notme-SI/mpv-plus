@@ -47,6 +47,27 @@ function M.solid(ass,box,scale,visibility,radius,hover,primary)
     shape(ass,'000000',(hover and .76 or primary and .66 or .52)*visibility,0,nil,nil,function()rect(0)end)
     M.rim(ass,box,scale,(primary and .50 or hover and .44 or .32)*visibility,radius)
 end
+-- One filled silhouette for controls. Avoid thin concentric edges on fractional pixels.
+function M.control(ass,box,visibility,radius,hover,active,plain)
+    if visibility<=0 then return end
+    if not plain then
+        local color=hover and 'dedede' or active and 'cecece' or 'bebebe'
+        shape(ass,color,visibility,0,nil,nil,function()
+            ass:append(rounded_path(box.x0,box.y0,box.x1,box.y1,radius))
+        end)
+        return
+    end
+    local opacity=.56
+    shape(ass,'000000',opacity*visibility,0,nil,nil,function()
+        ass:append(rounded_path(box.x0,box.y0,box.x1,box.y1,radius))
+    end)
+    if hover or active then
+        local fill=hover and .21 or .12
+        shape(ass,'FFFFFF',fill*visibility,0,nil,nil,function()
+            ass:append(rounded_path(box.x0,box.y0,box.x1,box.y1,radius))
+        end)
+    end
+end
 function M.disc(ass,x,y,r,color,opacity)
     shape(ass,color,opacity,0,nil,nil,function()ass:append(rounded_path(x-r,y-r,x+r,y+r,r))end)
 end
